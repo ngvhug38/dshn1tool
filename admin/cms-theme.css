@@ -89,8 +89,6 @@ body [class*="StyledSplitPane"] [class*="Resizer"]{background:var(--kv-line)!imp
 body button[class*="css-"]:focus-visible,
 body a[class*="css-"]:focus-visible{outline:2px solid var(--kv-primary);outline-offset:2px}
 
-/* Ẩn nhãn lặp: với khối thu gọn (object/list) Decap in nhãn 2 lần (trên khung và trong tiêu đề khung) -> chỉ giữ tiêu đề trong khung */
-body [class*="ControlContainer"] > [class*="ControlTopbar"]:has(+ div > [class*="TopBarContainer"]){display:none}
 
 /* ---------- Trang danh sách của một danh mục ---------- */
 /* Mỗi danh mục chỉ có vài file nên bỏ nút đổi kiểu xem lưới/danh sách; luôn hiển thị thẻ gọn, rộng. */

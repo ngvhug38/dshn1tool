@@ -126,6 +126,7 @@ collections:
         min: 1
         max: 1
         allow_add: false
+        summary: "Combo nhiều chi nhánh — Chuyên Nghiệp (50 CN)"
         fields: &cn_price_fields
         - { label: "Giá 1 năm", name: gia1nam, widget: currency, value_type: int }
         - { label: "Giá 2 năm", name: gia2nam, widget: currency, value_type: int }
