@@ -167,6 +167,12 @@
             "giaChiNhanh1": 1990000,
             "voucherToiDaTien": 0,
             "hoaDonTang": 0
+          },
+          {
+            "soNam": 2,
+            "giaChiNhanh1": 3980000,
+            "hoaDonTang": 0,
+            "voucherToiDaTien": 0
           }
         ],
         "giaThangChiNhanh1": 165833
