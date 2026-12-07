@@ -62,6 +62,7 @@ collections:
         widget: object
         required: false
         collapsed: true
+        summary: "Tính năng riêng theo ngành"
         hint: "Ngành nào có danh sách riêng thì dùng danh sách riêng thay cho tính năng chung."
         fields:
         - { label: "Bán lẻ", name: retail, widget: list, required: false, field: { label: "Tính năng", name: tinhNang, widget: string } }
@@ -90,11 +91,13 @@ collections:
       name: addons
       widget: object
       collapsed: true
+      summary: "Giá dùng chung (áp cho mọi ngành)"
       fields:
 
       - label: Mua thêm kho (giá/kho/tháng) — gói Chuyên Nghiệp
         name: khoChuyenNghiep
         widget: object
+        summary: "Mua thêm kho — gói Chuyên Nghiệp"
         fields: &kho_fields
         - { label: "Kỳ hạn 1 năm", name: nam1, widget: currency, value_type: int }
         - { label: "Kỳ hạn 2 năm", name: nam2, widget: currency, value_type: int }
@@ -103,6 +106,7 @@ collections:
       - label: Mua thêm kho (giá/kho/tháng) — gói Cao Cấp
         name: khoCaoCap
         widget: object
+        summary: "Mua thêm kho — gói Cao Cấp"
         fields: *kho_fields
 
       - label: Combo gói Chuyên Nghiệp + thiết bị
@@ -162,11 +166,13 @@ collections:
       name: retail
       widget: object
       collapsed: true
+      summary: "Bán lẻ (Retail)"
       fields: &pricing_industry_fields
       - &pkg_hotro
         label: Gói Hỗ Trợ
         name: hotro
         widget: object
+        summary: "Gói Hỗ Trợ"
         fields:
         - { label: "Giá/tháng", name: giaThangChiNhanh1, widget: currency, value_type: int }
         - label: Các kỳ hạn
@@ -183,6 +189,7 @@ collections:
       - label: Gói Chuyên Nghiệp
         name: chuyennghiep
         widget: object
+        summary: "Gói Chuyên Nghiệp"
         fields: &pkg_multi_branch_fields
         - { label: "Giá/tháng — chi nhánh 1", name: giaThangChiNhanh1, widget: currency, value_type: int }
         - { label: "Giá/tháng — từ chi nhánh 2", name: giaThangChiNhanh2, widget: currency, value_type: int }
@@ -201,6 +208,7 @@ collections:
       - label: Gói Cao Cấp
         name: caocap
         widget: object
+        summary: "Gói Cao Cấp"
         fields: *pkg_multi_branch_fields
       - &f_goi_bo_sung
         label: "Gói bổ sung (gói tự tạo ở Danh mục gói)"
@@ -220,6 +228,7 @@ collections:
           widget: object
           required: false
           collapsed: true
+          summary: "Giá mua thêm kho"
           hint: "Chỉ cần khi gói cho mua thêm kho."
           fields:
           - { label: "Kỳ hạn 1 năm", name: nam1, widget: currency, value_type: int, required: false }
@@ -240,17 +249,18 @@ collections:
           - *f_vthang
           - *f_qua
 
-    - { label: "Ăn uống (FnB)", name: fnb, widget: object, collapsed: true, fields: *pricing_industry_fields }
-    - { label: "Sức khỏe, làm đẹp (Salon)", name: salon, widget: object, collapsed: true, fields: *pricing_industry_fields }
+    - { label: "Ăn uống (FnB)", name: fnb, widget: object, collapsed: true, summary: "Ăn uống (FnB)", fields: *pricing_industry_fields }
+    - { label: "Sức khỏe, làm đẹp (Salon)", name: salon, widget: object, collapsed: true, summary: "Sức khỏe, làm đẹp (Salon)", fields: *pricing_industry_fields }
 
     - label: Lưu trú, đặt phòng (Booking)
       name: booking
       widget: object
       collapsed: true
+      summary: "Lưu trú, đặt phòng (Booking)"
       fields:
       - *pkg_hotro
-      - { label: "Gói Chuyên Nghiệp", name: chuyennghiep, widget: object, fields: *pkg_multi_branch_fields }
-      - { label: "Gói Cao Cấp", name: caocap, widget: object, fields: *pkg_multi_branch_fields }
+      - { label: "Gói Chuyên Nghiệp", name: chuyennghiep, widget: object, summary: "Gói Chuyên Nghiệp", fields: *pkg_multi_branch_fields }
+      - { label: "Gói Cao Cấp", name: caocap, widget: object, summary: "Gói Cao Cấp", fields: *pkg_multi_branch_fields }
       - *f_goi_bo_sung
       - label: Combo nhiều chi nhánh riêng cho Booking — gói Chuyên Nghiệp
         name: comboChiNhanhChuyenNghiepTuyChinh
@@ -310,42 +320,46 @@ collections:
         name: nam1
         widget: object
         required: false
+        summary: "Kỳ hạn 1 năm"
         fields: &combo_promo_term_fields
         - { label: "Voucher giảm tối đa (đ)", name: giam, widget: currency, value_type: int, required: false, hint: "Mức trần Sale được giảm cho khách." }
         - { label: "Tặng thêm tối đa (tháng)", name: thangTang, widget: number, value_type: int, required: false, hint: "Sale chọn 1 trong 2: giảm tiền HOẶC tặng tháng." }
         - { label: "Thiết bị tặng thêm", name: quaThietBi, widget: devicepicker, required: false, hint: "Tặng kèm ngoài thiết bị có sẵn trong combo. Hiện trên báo giá với giá 0đ." }
-      - { label: "Kỳ hạn 2 năm", name: nam2, widget: object, required: false, fields: *combo_promo_term_fields }
-      - { label: "Kỳ hạn 3 năm", name: nam3, widget: object, required: false, fields: *combo_promo_term_fields }
+      - { label: "Kỳ hạn 2 năm", name: nam2, widget: object, required: false, summary: "Kỳ hạn 2 năm", fields: *combo_promo_term_fields }
+      - { label: "Kỳ hạn 3 năm", name: nam3, widget: object, required: false, summary: "Kỳ hạn 3 năm", fields: *combo_promo_term_fields }
 
     - label: Bán lẻ (Retail)
       name: retail
       widget: object
       collapsed: true
+      summary: "Bán lẻ (Retail)"
       fields: &promo_industry_fields
       - { label: "Ngành này không bán combo gói + thiết bị", name: khongCombo, widget: boolean, default: false, required: false }
       - label: Gói Hỗ Trợ
         name: hotro
         widget: object
         collapsed: true
+        summary: "Gói Hỗ Trợ"
         fields: &promo_pkg_fields
         - label: Kỳ hạn 1 năm
           name: nam1
           widget: object
+          summary: "Kỳ hạn 1 năm"
           fields: &promo_term_fields
           - { label: "Giảm tối đa (đ)", name: giam, widget: currency, value_type: int, required: false }
           - { label: "Tặng thêm tối đa (tháng)", name: thangTang, widget: number, value_type: int, required: false }
           - { label: "Hóa đơn điện tử tặng/năm", name: hddtNam, widget: number, value_type: int, required: false }
           - { label: "Thiết bị tặng", name: quaThietBi, widget: devicepicker, required: false, hint: "Ưu tiên dùng ô này — chọn đúng thiết bị trong danh mục, tool tự lấy ảnh & giá." }
           - { label: "Mô tả quà (chỉ khi không chọn được thiết bị)", name: qua, widget: string, required: false, hint: 'Dùng cho quà dạng "chọn 1 trong…" hoặc vật tư. Ghi kèm mã máy, VD "Tặng KV505 hoặc KV99".' }
-        - { label: "Kỳ hạn 2 năm", name: nam2, widget: object, fields: *promo_term_fields }
-        - { label: "Kỳ hạn 3 năm", name: nam3, widget: object, fields: *promo_term_fields }
-        - { label: "Kỳ hạn 5 năm", name: nam5, widget: object, fields: *promo_term_fields }
-      - { label: "Gói Chuyên Nghiệp", name: chuyennghiep, widget: object, collapsed: true, fields: *promo_pkg_fields }
-      - { label: "Gói Cao Cấp", name: caocap, widget: object, collapsed: true, fields: *promo_pkg_fields }
+        - { label: "Kỳ hạn 2 năm", name: nam2, widget: object, summary: "Kỳ hạn 2 năm", fields: *promo_term_fields }
+        - { label: "Kỳ hạn 3 năm", name: nam3, widget: object, summary: "Kỳ hạn 3 năm", fields: *promo_term_fields }
+        - { label: "Kỳ hạn 5 năm", name: nam5, widget: object, summary: "Kỳ hạn 5 năm", fields: *promo_term_fields }
+      - { label: "Gói Chuyên Nghiệp", name: chuyennghiep, widget: object, collapsed: true, summary: "Gói Chuyên Nghiệp", fields: *promo_pkg_fields }
+      - { label: "Gói Cao Cấp", name: caocap, widget: object, collapsed: true, summary: "Gói Cao Cấp", fields: *promo_pkg_fields }
 
-    - { label: "Ăn uống (FnB)", name: fnb, widget: object, collapsed: true, fields: *promo_industry_fields }
-    - { label: "Sức khỏe, làm đẹp (Salon)", name: salon, widget: object, collapsed: true, fields: *promo_industry_fields }
-    - { label: "Lưu trú, đặt phòng (Booking)", name: booking, widget: object, collapsed: true, fields: *promo_industry_fields }
+    - { label: "Ăn uống (FnB)", name: fnb, widget: object, collapsed: true, summary: "Ăn uống (FnB)", fields: *promo_industry_fields }
+    - { label: "Sức khỏe, làm đẹp (Salon)", name: salon, widget: object, collapsed: true, summary: "Sức khỏe, làm đẹp (Salon)", fields: *promo_industry_fields }
+    - { label: "Lưu trú, đặt phòng (Booking)", name: booking, widget: object, collapsed: true, summary: "Lưu trú, đặt phòng (Booking)", fields: *promo_industry_fields }
 
 # ---------------------------------------------------------------------
 # 3. THIẾT BỊ (data/hardware.json) — nguồn duy nhất cho mọi ô "chọn thiết bị"
@@ -399,10 +413,12 @@ collections:
       name: retail
       widget: object
       collapsed: true
+      summary: "Bán lẻ (Retail)"
       fields: &feature_industry_fields
       - label: Mô tả ngắn từng gói (đầu bảng so sánh)
         name: moTaGoi
         widget: object
+        summary: "Mô tả ngắn từng gói"
         fields:
         - { label: "Gói Hỗ Trợ", name: hotro, widget: string }
         - { label: "Gói Chuyên Nghiệp", name: chuyennghiep, widget: string }
@@ -418,9 +434,9 @@ collections:
         - { label: "Gói Hỗ Trợ", name: hotro, widget: string }
         - { label: "Gói Chuyên Nghiệp", name: chuyennghiep, widget: string }
         - { label: "Gói Cao Cấp", name: caocap, widget: string }
-    - { label: "Ăn uống, giải trí (FnB)", name: fnb, widget: object, collapsed: true, fields: *feature_industry_fields }
-    - { label: "Sức khỏe, làm đẹp (Salon)", name: salon, widget: object, collapsed: true, fields: *feature_industry_fields }
-    - { label: "Lưu trú, đặt phòng (Booking)", name: booking, widget: object, collapsed: true, fields: *feature_industry_fields }
+    - { label: "Ăn uống, giải trí (FnB)", name: fnb, widget: object, collapsed: true, summary: "Ăn uống, giải trí (FnB)", fields: *feature_industry_fields }
+    - { label: "Sức khỏe, làm đẹp (Salon)", name: salon, widget: object, collapsed: true, summary: "Sức khỏe, làm đẹp (Salon)", fields: *feature_industry_fields }
+    - { label: "Lưu trú, đặt phòng (Booking)", name: booking, widget: object, collapsed: true, summary: "Lưu trú, đặt phòng (Booking)", fields: *feature_industry_fields }
 
 # ---------------------------------------------------------------------
 # 5. NHÂN VIÊN TƯ VẤN (data/nhanvien.json)
