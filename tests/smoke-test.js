@@ -90,6 +90,20 @@ function bootPage(html) {
     resources: "usable",
     url: "http://localhost/",
     pretendToBeVisual: true,
+    // jsdom không có window.matchMedia (trình duyệt thật thì có) — giả lập trước khi script của
+    // trang chạy, matches: false nghĩa là bố cục màn hình rộng (máy tính).
+    beforeParse(window) {
+      window.matchMedia = (query) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addEventListener() {},
+        removeEventListener() {},
+        addListener() {},
+        removeListener() {},
+        dispatchEvent: () => false,
+      });
+    },
   });
   const { window } = dom;
   // không có mạng thật trong môi trường test — mọi fetch() rơi về dữ liệu mặc định
