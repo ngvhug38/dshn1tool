@@ -123,6 +123,8 @@ header.topbar{
   padding:6px 12px;border:1px solid var(--border);border-radius:999px;background:var(--primary-50);
   transition:background .2s;
 }
+#kvDataBanner{ display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:8px 14px; padding:10px 16px; background:#FEF2F2; border-bottom:1px solid #FCA5A5; color:#991B1B; font-size:13.5px; font-weight:600; line-height:1.45; }
+#kvDataBanner button{ min-height:36px; padding:6px 14px; border:1px solid #991B1B; border-radius:8px; background:#fff; color:#991B1B; font-weight:700; cursor:pointer; }
 .status-pill.syncing{ background:var(--gray-100); }
 .status-pill.syncing .status-dot{ background:var(--gray-400); box-shadow:none; animation:pulseDot 1s ease-in-out infinite; }
 @keyframes pulseDot{ 0%,100%{opacity:1;} 50%{opacity:.35;} }
@@ -1089,6 +1091,7 @@ body[data-active-step="4"] #quoteAppRoot .col-form > [data-wizard-step="4"]{ dis
     <div class="status-pill" id="statusPill"><span class="status-dot"></span><span class="status-label">Đang chỉnh sửa báo giá</span></div>
   </div>
 </header>
+<div id="kvDataBanner" role="alert" style="display:none;"><span id="kvDataBannerText"></span><button type="button" id="kvDataRetry">Tải lại dữ liệu</button></div>
 
 <div id="quoteAppRoot">
 <div class="wizard-steps" id="wizardSteps"></div>
@@ -1965,6 +1968,82 @@ body[data-active-step="4"] #quoteAppRoot .col-form > [data-wizard-step="4"]{ dis
 </div>
 
 <script>
+/* ---------------- DỮ LIỆU TỪ CMS (data/*.json) ----------------
+   Một bộ nạp DUY NHẤT cho cả Báo giá chi tiết lẫn Báo giá tổng: mỗi file tải 1 lần, tự thử lại 1 lần, quá 10 giây
+   coi như lỗi. Giá nhúng sẵn trong file này chỉ là phương án dự phòng và CÓ THỂ ĐÃ CŨ — nên khi file nào
+   không tải được thì hiện cảnh báo, và phải xác nhận trước khi xuất file (xem kvGuardExport). */
+const kvData = (function(){
+  const LABELS = { packages:'danh mục gói', pricing:'bảng giá', hardware:'giá thiết bị', promotions:'khuyến mãi', features:'so sánh tính năng' };
+  const files = {}; // tên -> {status:'pending'|'ok'|'error', text, subs:[]}
+  const settledSubs = [];
+  function fetchText(name){
+    const ctrl = new AbortController();
+    let timer;
+    const timeout = new Promise((_, rej) => { timer = setTimeout(() => { ctrl.abort(); rej(new Error('Quá 10 giây chưa tải xong data/' + name + '.json')); }, 10000); });
+    const load = fetch('data/' + name + '.json', {cache:'no-store', signal:ctrl.signal})
+      .then(r => r.ok ? r.text() : Promise.reject(new Error('Không tải được data/' + name + '.json')))
+      .then(t => { JSON.parse(t); return t; });
+    return Promise.race([load, timeout]).finally(() => clearTimeout(timer));
+  }
+  function apply(name, fn){
+    try { fn(JSON.parse(files[name].text)); }
+    catch(e){ markBad(name, e); }
+  }
+  function load(name){
+    const f = files[name];
+    f.status = 'pending';
+    changed();
+    fetchText(name)
+      .catch(() => new Promise(r => setTimeout(r, 1000)).then(() => fetchText(name)))
+      .then(t => { f.text = t; f.status = 'ok'; f.subs.forEach(fn => apply(name, fn)); })
+      .catch(err => { f.status = 'error'; console.warn('Dùng dữ liệu dự phòng nhúng sẵn cho data/' + name + '.json:', err); })
+      .then(() => { changed(); settledSubs.forEach(fn => fn()); });
+  }
+  // fn(dữ liệu) chạy mỗi khi file tải xong; mỗi nơi dùng nhận 1 bản sao riêng
+  function on(name, fn){
+    const isNew = !files[name];
+    if (isNew) files[name] = { status:'pending', text:null, subs:[] };
+    files[name].subs.push(fn);
+    if (isNew) load(name); else if (files[name].status === 'ok') apply(name, fn);
+  }
+  // File tải được nhưng nội dung sai cấu trúc → cũng coi là lỗi
+  function markBad(name, err){
+    console.warn('Dữ liệu data/' + name + '.json không áp dụng được:', err);
+    if (files[name]) { files[name].status = 'error'; changed(); }
+  }
+  const withStatus = st => Object.keys(files).filter(n => files[n].status === st);
+  const failedLabels = () => withStatus('error').map(n => LABELS[n] || n).join(', ');
+  function retry(){ withStatus('error').forEach(load); }
+  function changed(){
+    const failed = withStatus('error');
+    const banner = document.getElementById('kvDataBanner');
+    banner.style.display = failed.length ? '' : 'none';
+    if (failed.length) document.getElementById('kvDataBannerText').textContent =
+      '⚠ Chưa tải được dữ liệu mới nhất: ' + failedLabels() + '. Trang đang dùng dữ liệu cũ, có thể sai giá.';
+    document.getElementById('statusPill').classList.toggle('syncing', withStatus('pending').length > 0);
+  }
+  document.getElementById('kvDataRetry').addEventListener('click', retry);
+  window.addEventListener('online', retry);
+  return { on, markBad, retry, failedLabels, isPending: () => withStatus('pending').length > 0, onSettled: fn => settledSubs.push(fn) };
+})();
+
+// Chốt kiểm tra chung trước khi xuất báo giá: đang tải giá thì chưa cho xuất; tải lỗi thì phải xác nhận.
+const SPECIAL_PRICING_MSG = 'Báo giá này đang có giảm giá, khuyến mãi hoặc quà tặng ngoài giá niêm yết. Sale vui lòng kiểm tra chương trình đã được quản lý xác nhận trước khi gửi cho khách.';
+function kvGuardExport(hasSpecial, run){
+  if (kvData.isPending()){ showToast('Đang tải giá mới nhất, vui lòng thử lại sau vài giây.'); return; }
+  const failed = kvData.failedLabels();
+  const msgs = [];
+  if (failed) msgs.push('⚠ CHƯA TẢI ĐƯỢC DỮ LIỆU MỚI NHẤT (' + failed + '). Giá trong báo giá này có thể đã cũ hoặc sai. Nên bấm Hủy, chọn "Tải lại dữ liệu" rồi xuất lại; chỉ tiếp tục nếu đã tự đối chiếu giá.');
+  if (hasSpecial) msgs.push(SPECIAL_PRICING_MSG);
+  if (msgs.length) showConfirm(msgs.join(' — '), run); else run();
+}
+
+// Ngày hôm nay theo giờ Việt Nam (YYYY-MM-DD), không phụ thuộc múi giờ của máy. toISOString() trần là giờ
+// quốc tế, chậm 7 tiếng → khuyến mãi bắt đầu/kết thúc trễ đến 7 giờ sáng.
+function kvToday(addDays){
+  return new Date(Date.now() + 7*3600000 + (addDays||0)*86400000).toISOString().slice(0,10);
+}
+
 /* ---------------- DATA ---------------- */
 const PACKAGES = {
   hotro: {
@@ -2129,6 +2208,7 @@ let lastTotalValue;
 /* ---------------- STATE ---------------- */
 const state = {
   giftSlotsInitialized: false, // đã tự động đề xuất quà cho gói/thời hạn đang chọn chưa (chỉ đề xuất 1 lần, không ép lại nếu sale đã tự bỏ)
+  giftTouched: false, // sale đã tự tay bỏ quà → dữ liệu/khuyến mãi tải về sau không đề xuất đè lên nữa
   giftOptionRemoved: false, // sale đã bấm X bỏ quà tặng đơn (gói chỉ có 1 lựa chọn quà cố định) chưa
   hw: {}, // name -> {ban, tang, doihang, fee} — số lượng tách riêng theo từng chế độ, cho phép vừa tặng vừa bán cùng 1 sản phẩm
   hwCustomPrice: {}, // name -> giá do sale tự nhập — CHỈ dùng khi thiết bị có giá niêm yết = 0 (VD: giá liên hệ/thay đổi theo thời điểm)
@@ -2171,6 +2251,14 @@ const state = {
 };
 // Ảnh chụp trạng thái ban đầu — dùng để khôi phục khi bấm "Báo giá mới", không cần liệt kê tay từng trường
 const DEFAULT_STATE_JSON = JSON.stringify(state);
+// Bỏ toàn bộ lựa chọn quà đang có để lần vẽ kế tiếp đề xuất lại đúng theo ngành/gói/thời hạn/khuyến mãi hiện tại.
+function resetGiftChoices(){
+  state.giftOptionIdx = 0; state.hwSwap = false;
+  state.giftSlots = ['none','none','none']; state.giftSlotsInitialized = false;
+  state.giftOptionRemoved = false; state.giftTouched = false;
+}
+// Dữ liệu CMS hoặc công tắc khuyến mãi đổi: đề xuất lại quà, trừ khi sale đã tự tay bỏ quà.
+function refreshGiftSuggestion(){ if (!state.giftTouched) state.giftSlotsInitialized = false; }
 
 /* ---------------- HELPERS ---------------- */
 const fmt = n => (Math.round(n)||0).toLocaleString('vi-VN') + 'đ';
@@ -2221,7 +2309,7 @@ function renderPkgCards(){
       state.pkg = key;
       if(!PACKAGES[key].khoSupport){ state.khoQty = 0; state.chiNhanhQty = 0; }
       if(!PACKAGES[key].durations[state.duration]) state.duration = Math.min.apply(null, Object.keys(PACKAGES[key].durations).map(Number)); // gói không bán kỳ hạn đang chọn → kỳ hạn ngắn nhất
-      state.giftOptionIdx = 0; state.hwSwap = false; state.giftSlots = ['none','none','none']; state.giftSlotsInitialized = false; state.giftOptionRemoved = false;
+      resetGiftChoices();
       renderAll();
     };
     wrap.appendChild(div);
@@ -2238,7 +2326,7 @@ function renderDurationPills(){
     const p = document.createElement('div');
     p.className = 'pill' + (state.duration===y?' active':'');
     p.textContent = y+' năm';
-    p.onclick = ()=>{ state.duration=y; state.giftOptionIdx=0; state.hwSwap=false; state.giftSlots=['none','none','none']; state.giftSlotsInitialized=false; state.giftOptionRemoved=false; renderAll(); };
+    p.onclick = ()=>{ state.duration=y; resetGiftChoices(); renderAll(); };
     wrap.appendChild(p);
   });
 }
@@ -2635,7 +2723,7 @@ function getContractGiftItems(){
 // Kiểm tra khuyến mãi ngành có đang trong thời hạn hiệu lực không (không phụ thuộc bật/tắt của sale)
 function isPromoActiveNow(){
   if (!PROMO_NGANH.active) return false;
-  const today = new Date().toISOString().slice(0,10);
+  const today = kvToday();
   return today >= PROMO_NGANH.tuNgay && today <= PROMO_NGANH.denNgay;
 }
 // Khuyến mãi của combo gói phần mềm + máy POS ĐANG CHỌN (theo tên combo + kỳ hạn), trong đợt khuyến mãi. ignoreToggle = true: bỏ qua công tắc "áp dụng khuyến mãi"
@@ -2705,7 +2793,7 @@ function renderGiftAndAddons(){
       // Mặc định chung khi không có chỉ định riêng: máy in hóa đơn, máy quét mã vạch, màn hình hiển thị QR
       state.giftSlots = ['kv804', 'xl6500a', 'kv99'];
     } else {
-      state.giftSlots[0] = 'kv804';
+      state.giftSlots = ['kv804', 'none', 'none'];
     }
     state.giftSlotsInitialized = true;
   }
@@ -2797,7 +2885,7 @@ function renderVoucher(){
         <div style="font-size:11.5px;color:var(--text-dim);margin-top:2px;">${isComboV ? 'Khuyến mãi combo' : 'Hạn mức voucher đã tăng'}: ${[bannerPromo.giam ? 'giảm tối đa ' + fmt(bannerPromo.giam) : '', bannerPromo.thangTang ? 'tặng tối đa ' + bannerPromo.thangTang + ' tháng' : ''].filter(Boolean).join(' hoặc ') || 'không có voucher'}${giftNames.length ? ' · Tặng kèm: ' + giftNames.join(', ') : ''}</div>
       </div>
       <span class="toggle-switch toggle-switch-sm" style="flex:0 0 auto;"><input type="checkbox" id="promoAppliedToggle" ${state.promoApplied ? 'checked' : ''}><span class="toggle-track"></span></span>`;
-    document.getElementById('promoAppliedToggle').onchange = e=>{ state.promoApplied = e.target.checked; renderAll(); };
+    document.getElementById('promoAppliedToggle').onchange = e=>{ state.promoApplied = e.target.checked; refreshGiftSuggestion(); renderAll(); };
   } else {
     bannerEl.style.display = 'none';
   }
@@ -2893,6 +2981,7 @@ function renderHardware(){
   pinnedWrap.querySelectorAll('.hw-gift-remove').forEach(btn=>{
     btn.onclick = ()=>{
       const slotIdx = parseInt(btn.dataset.slotidx);
+      state.giftTouched = true;
       if (slotIdx >= 0){ state.giftSlots[slotIdx] = 'none'; }
       else { state.giftOptionRemoved = true; }
       renderAll();
@@ -3657,7 +3746,7 @@ function renderCustInfo(){
     const chip = document.createElement('div');
     chip.className = 'radio-chip' + (state.industry===key ? ' active' : '');
     chip.textContent = INDUSTRY_RADIO_LABELS[key];
-    chip.onclick = ()=>{ state.industry = key; if (window.__rawPricingCfg) applyPricingConfig(window.__rawPricingCfg); renderAll(); };
+    chip.onclick = ()=>{ if (state.industry !== key) resetGiftChoices(); state.industry = key; rebuildPackages(); renderAll(); };
     indWrap.appendChild(chip);
   });
 }
@@ -3896,8 +3985,7 @@ document.getElementById('customExpiryToggle').addEventListener('change', e=>{
   state.customExpiryToggle = e.target.checked;
   document.getElementById('customExpiryDateWrap').style.display = state.customExpiryToggle ? 'block' : 'none';
   if (state.customExpiryToggle && !state.customExpiryDate){
-    const d = new Date(); d.setDate(d.getDate()+7);
-    state.customExpiryDate = d.toISOString().slice(0,10);
+    state.customExpiryDate = kvToday(7);
     document.getElementById('customExpiryDate').value = state.customExpiryDate;
   }
   renderTotals();
@@ -3944,6 +4032,7 @@ document.getElementById('resetQuoteBtn').addEventListener('click', ()=>{
   }
   showConfirm('Làm báo giá mới? Toàn bộ lựa chọn hiện tại sẽ bị xóa (thông tin Sale vẫn được giữ nguyên).', ()=>{
     Object.assign(state, JSON.parse(DEFAULT_STATE_JSON));
+    rebuildPackages(); // ngành vừa về mặc định → phải nạp lại giá của ngành đó, nếu không giá ngành trước bị giữ lại
     document.getElementById('custName').value = '';
     document.getElementById('custCompanyName').value = '';
     document.getElementById('custTaxCode').value = '';
@@ -4166,13 +4255,7 @@ function waitForImagesLoaded(container){
   })));
 }
 
-document.getElementById('exportBtn').onclick = ()=>{
-  if (hasSpecialPricing()){
-    showConfirm('Báo giá này đang có giảm giá, khuyến mãi hoặc quà tặng ngoài giá niêm yết. Sale vui lòng kiểm tra chương trình đã được quản lý xác nhận trước khi gửi cho khách.', doExportPng);
-  } else {
-    doExportPng();
-  }
-};
+document.getElementById('exportBtn').onclick = ()=> kvGuardExport(hasSpecialPricing(), doExportPng);
 function doExportPng(){
   const el = document.getElementById('preview-card');
   el.classList.add('preview-exporting');
@@ -4199,13 +4282,7 @@ function doExportPng(){
   });
 }
 
-document.getElementById('exportPdfBtn').onclick = ()=>{
-  if (hasSpecialPricing()){
-    showConfirm('Báo giá này đang có giảm giá, khuyến mãi hoặc quà tặng ngoài giá niêm yết. Sale vui lòng kiểm tra chương trình đã được quản lý xác nhận trước khi gửi cho khách.', doExportPdf);
-  } else {
-    doExportPdf();
-  }
-};
+document.getElementById('exportPdfBtn').onclick = ()=> kvGuardExport(hasSpecialPricing(), doExportPdf);
 function doExportPdf(){
   const btn = document.getElementById('exportPdfBtn');
   const originalLabel = btn.innerHTML;
@@ -4475,7 +4552,7 @@ function applyDefaultGift(d, m){
 function applyPricingConfig(cfg){
   try {
     const industryCfg = cfg[state.industry] || cfg['retail'];
-    if (!industryCfg) { rebuildPackagesNoPricing(); return; }
+    if (!industryCfg) { rebuildPackagesNoPricing(); throw new Error('thiếu giá ngành ' + state.industry); }
     const base = JSON.parse(PACKAGES_BASE_JSON);
     Object.keys(PACKAGES).forEach(k => { if (!base[k]) delete PACKAGES[k]; });   // gói bổ sung của ngành trước
     Object.keys(base).forEach(k => { PACKAGES[k] = base[k]; });
@@ -4570,7 +4647,7 @@ function applyPricingConfig(cfg){
     }
     applyPackageCatalog(industryCfg);
   } catch(e){
-    console.warn('Lỗi áp dụng data/pricing.json, dùng giá mặc định đã nhúng sẵn:', e);
+    kvData.markBad('pricing', e);
   }
 }
 
@@ -4579,7 +4656,7 @@ function applyPricingConfig(cfg){
 // CMS thực sự cung cấp, giữ nguyên HARDWARE/PRODUCT_IMAGES mặc định cho phần còn thiếu — không bao giờ làm vỡ trang.
 function applyHardwareConfig(cfg){
   try {
-    if (!Array.isArray(cfg.danhMuc)) return;
+    if (!Array.isArray(cfg.danhMuc)) throw new Error('thiếu danhMuc');
     // ĐÃ SỬA: trước đây chỉ CẬP NHẬT sản phẩm/nhóm đã có sẵn trong code (khớp theo tên) —
     // nhóm mới hoặc sản phẩm mới thêm trên CMS bị bỏ qua hoàn toàn, không lên trang báo giá.
     // Giờ XÂY LẠI TOÀN BỘ danh mục từ data/hardware.json — CMS là nguồn dữ liệu đầy đủ,
@@ -4598,9 +4675,12 @@ function applyHardwareConfig(cfg){
         };
       });
     });
-    Object.keys(newHardware).forEach(nhom => { HARDWARE[nhom] = newHardware[nhom]; });
+    if (!Object.keys(newHardware).length) throw new Error('danh mục thiết bị trống');
+    // Thay TOÀN BỘ: nhóm đã đổi tên/xóa trên CMS không được sót lại bản nhúng sẵn kèm giá cũ
+    Object.keys(HARDWARE).forEach(nhom => { delete HARDWARE[nhom]; });
+    Object.assign(HARDWARE, newHardware);
   } catch(e){
-    console.warn('Lỗi áp dụng data/hardware.json, dùng danh mục thiết bị mặc định đã nhúng sẵn:', e);
+    kvData.markBad('hardware', e);
   }
 }
 
@@ -4659,7 +4739,7 @@ function applyPromotionsConfig(cfg){
       });
     });
   } catch(e){
-    console.warn('Lỗi áp dụng data/promotions.json, dùng khuyến mãi mặc định đã nhúng sẵn:', e);
+    kvData.markBad('promotions', e);
   }
 }
 
@@ -4671,46 +4751,19 @@ pvLogoImgEl.onerror = function(){
 pvLogoImgEl.src = KV_LOGO_FULL;
 restoreSaleInfo();
 
-const statusPillEl = document.getElementById('statusPill');
-const statusLabelEl = statusPillEl.querySelector('.status-label');
-statusPillEl.classList.add('syncing');
-statusLabelEl.textContent = 'Đang đồng bộ giá mới nhất...';
-function finishSync(){
-  statusPillEl.classList.remove('syncing');
-  statusLabelEl.textContent = window.__contractModeActive ? 'Đang chỉnh sửa hợp đồng' : 'Đang chỉnh sửa báo giá';
-}
-
-fetch('data/packages.json', {cache:'no-store'})
-  .then(r => r.ok ? r.json() : Promise.reject(new Error('Không tải được data/packages.json')))
-  .then(cfg => { window.__pkgCatalog = cfg; rebuildPackages(); renderAll(); })
-  .catch(err => { console.warn('Dùng danh mục gói nhúng sẵn (không tải được data/packages.json):', err); });
-
-fetch('data/pricing.json', {cache:'no-store'})
-  .then(r => r.ok ? r.json() : Promise.reject(new Error('Không tải được data/pricing.json')))
-  .then(cfg => { window.__rawPricingCfg = cfg; applyPricingConfig(cfg); renderAll(); finishSync(); })
-  .catch(err => {
-    console.warn('Dùng giá mặc định đã nhúng sẵn (không tải được data/pricing.json):', err);
-    renderAll();
-    finishSync();
-  });
-
-// Danh mục thiết bị (ảnh/giá/bảo hành) do CMS quản trị qua data/hardware.json — độc lập với pricing.json,
-// nên fetch riêng; nếu lỗi/thiếu file thì giữ nguyên HARDWARE/PRODUCT_IMAGES mặc định đã nhúng sẵn, không chặn trang.
-fetch('data/hardware.json', {cache:'no-store'})
-  .then(r => r.ok ? r.json() : Promise.reject(new Error('Không tải được data/hardware.json')))
-  .then(cfg => { applyHardwareConfig(cfg); renderAll(); })
-  .catch(err => {
-    console.warn('Dùng danh mục thiết bị mặc định đã nhúng sẵn (không tải được data/hardware.json):', err);
-  });
-
-// Khuyến mãi theo ngành (Salon/Booking tách riêng) do CMS quản trị qua data/promotions.json — fetch riêng,
-// độc lập với pricing.json/hardware.json; lỗi/thiếu file thì giữ nguyên PROMO_NGANH mặc định đã nhúng sẵn.
-fetch('data/promotions.json', {cache:'no-store'})
-  .then(r => r.ok ? r.json() : Promise.reject(new Error('Không tải được data/promotions.json')))
-  .then(cfg => { applyPromotionsConfig(cfg); renderAll(); })
-  .catch(err => {
-    console.warn('Dùng khuyến mãi mặc định đã nhúng sẵn (không tải được data/promotions.json):', err);
-  });
+// Nhận dữ liệu CMS: file nào về trước áp trước, thứ tự về không ảnh hưởng kết quả.
+function applyCmsData(fn){ return cfg => { fn(cfg); refreshGiftSuggestion(); renderAll(); }; }
+kvData.on('packages', applyCmsData(cfg => {
+  if (!Array.isArray(cfg.danhSach)) throw new Error('thiếu danhSach');
+  window.__pkgCatalog = cfg; rebuildPackages();
+}));
+kvData.on('pricing', applyCmsData(cfg => { window.__rawPricingCfg = cfg; applyPricingConfig(cfg); }));
+kvData.on('hardware', applyCmsData(cfg => { applyHardwareConfig(cfg); rebuildPackages(); })); // giá gói có tên quà lấy từ danh mục thiết bị
+kvData.on('promotions', applyCmsData(applyPromotionsConfig));
+// Mọi file đều lỗi thì vẫn phải vẽ được trang bằng dữ liệu dự phòng
+function renderIfEmpty(){ if (!document.getElementById('pv_tableBody').children.length) renderAll(); }
+kvData.onSettled(renderIfEmpty);
+setTimeout(renderIfEmpty, 3000); // mạng quá chậm: không để trang trống (nút xuất vẫn bị chặn tới khi có giá mới)
 </script>
 
 <script>
@@ -5816,7 +5869,7 @@ function sqFmt(n){
 var sqState = {
   industry: "retail",
   province: "",
-  issueDate: new Date().toISOString().slice(0,10),
+  issueDate: kvToday(),
   custOn: false,
   custName: "",
   saleName: "",
@@ -5834,7 +5887,7 @@ function sqKey(pkg, term){ return pkg + "_" + term; }
 
 function sqPromoActiveNow(){
   if (!sqPromo || !sqPromo.active) return false;
-  var today = new Date().toISOString().slice(0,10);
+  var today = kvToday();
   return !!(sqPromo.tuNgay && sqPromo.denNgay && today >= sqPromo.tuNgay && today <= sqPromo.denNgay);
 }
 
@@ -6583,13 +6636,8 @@ function sqBindStaticEvents(){
   var exportBtn = document.getElementById("sqExportPdfBtn");
   if (exportBtn){
     exportBtn.addEventListener("click", function(){
-      // Dùng lại đúng popup xác nhận (showConfirm) đã có sẵn của tool Báo giá chi tiết — không tạo
-      // giao diện mới, đảm bảo đồng bộ trải nghiệm giữa 2 tool.
-      if (typeof sqHasSpecialPricing === "function" && sqHasSpecialPricing() && typeof showConfirm === "function"){
-        showConfirm("Báo giá này đang có giảm giá, khuyến mãi hoặc quà tặng ngoài giá niêm yết. Sale vui lòng kiểm tra chương trình đã được quản lý xác nhận trước khi gửi cho khách.", sqExportPdf);
-      } else {
-        sqExportPdf();
-      }
+      // Dùng chung chốt kiểm tra trước khi xuất với tool Báo giá chi tiết.
+      kvGuardExport(sqHasSpecialPricing(), sqExportPdf);
     });
   }
 }
@@ -6603,40 +6651,27 @@ function sqInitIfNeeded(){
   sqRenderScope();
   setTimeout(function(){ sqRenderSteps(); sqRenderBar(); }, 0);
   // Đồng bộ giá theo data/pricing.json do CMS quản trị — độc lập, lỗi/thiếu thì giữ nguyên mặc định đã nhúng sẵn.
-  fetch("data/pricing.json", {cache:"no-store"})
-    .then(function(r){ return r.ok ? r.json() : Promise.reject(new Error("no pricing.json")); })
-    .then(function(data){
-      if (data && data.retail && data.fnb && data.salon && data.booking){
-        sqPricing = data;
-        sqRenderAll();
-      }
-    })
-    .catch(function(err){ console.warn("Báo giá tổng: dùng giá mặc định đã nhúng sẵn:", err); });
+  kvData.on("pricing", function(data){
+    if (!(data.retail && data.fnb && data.salon && data.booking)) throw new Error("thiếu giá ngành");
+    sqPricing = data;
+    sqRenderAll();
+  });
 
   // Bảng so sánh tính năng theo ngành — do CMS quản trị qua data/features.json (mục "🧩 So sánh tính năng"
   // trong /admin), độc lập với pricing.json. Thiếu file/lỗi thì tự rơi về danh sách bullet cũ đã nhúng sẵn.
-  fetch("data/features.json", {cache:"no-store"})
-    .then(function(r){ return r.ok ? r.json() : Promise.reject(new Error("no features.json")); })
-    .then(function(data){
-      if (data && (data.retail || data.fnb || data.salon || data.booking)){
-        sqFeatures = data;
-        sqRenderAll(); // render lại cả form (mô tả gói theo ngành) lẫn bản xem trước
-      }
-    })
-    .catch(function(err){ console.warn("Báo giá tổng: chưa có data/features.json, dùng danh sách tính năng rút gọn có sẵn:", err); });
+  kvData.on("features", function(data){
+    if (!(data.retail || data.fnb || data.salon || data.booking)) throw new Error("thiếu tính năng theo ngành");
+    sqFeatures = data;
+    sqRenderAll(); // render lại cả form (mô tả gói theo ngành) lẫn bản xem trước
+  });
 
   // Chương trình khuyến mãi đang chạy — do CMS quản trị qua data/promotions.json (CÙNG 1 file mà tool Báo giá
   // chi tiết đang dùng, không phải bản riêng) — đảm bảo CMS là trung tâm duy nhất, đổi 1 chỗ, đồng bộ mọi nơi.
   // Còn hiệu lực theo tuNgay/denNgay thì luôn được ưu tiên áp trước chính sách mặc định trong pricing.json.
-  fetch("data/promotions.json", {cache:"no-store"})
-    .then(function(r){ return r.ok ? r.json() : Promise.reject(new Error("no promotions.json")); })
-    .then(function(data){
-      if (data && typeof data === "object"){
-        sqPromo = data;
-        sqRenderAll();
-      }
-    })
-    .catch(function(err){ console.warn("Báo giá tổng: chưa có data/promotions.json, không áp khuyến mãi:", err); });
+  kvData.on("promotions", function(data){
+    sqPromo = data;
+    sqRenderAll();
+  });
 }
 
 

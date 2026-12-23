@@ -84,7 +84,26 @@ function checkInlineScriptSyntax(html) {
 // -------------------------------------------------------------------------
 // Dựng trang trong jsdom, trả về {window, document, errors}
 // -------------------------------------------------------------------------
-function bootPage(html) {
+// Mặc định fetch("data/*.json") trả về ĐÚNG file CMS đang có trong repo, để test chạy với giá thật.
+// opts.data: thay nội dung vài file, VD { hardware: {...} }; giá trị "fail" = tải lỗi, "hang" = không bao giờ tải xong.
+// opts.now: giả lập thời điểm hiện tại (chuỗi ISO).
+function readData(name) {
+  return JSON.parse(fs.readFileSync(path.join(ROOT, "data", name + ".json"), "utf8"));
+}
+function fakeFetch(data) {
+  return async (url) => {
+    const m = /^data\/([\w-]+)\.json$/.exec(String(url));
+    if (!m) throw new Error("no network in test env");
+    const override = data[m[1]];
+    if (override === "hang") return new Promise(() => {});
+    const file = path.join(ROOT, "data", m[1] + ".json");
+    if (override === "fail" || (!override && !fs.existsSync(file))) return { ok: false, status: 404 };
+    const text = override ? JSON.stringify(override) : fs.readFileSync(file, "utf8");
+    return { ok: true, status: 200, text: async () => text, json: async () => JSON.parse(text) };
+  };
+}
+function bootPage(html, opts = {}) {
+  const errors = [];
   const dom = new JSDOM(html, {
     runScripts: "dangerously",
     resources: "usable",
@@ -103,15 +122,20 @@ function bootPage(html) {
         removeListener() {},
         dispatchEvent: () => false,
       });
+      window.fetch = fakeFetch(opts.data || {});
+      window.console.warn = () => {}; // dòng "dùng dữ liệu dự phòng" là hành vi bình thường, không phải lỗi
+      window.onerror = (msg, src, line) => errors.push(msg + " (line " + line + ")");
+      if (opts.now) {
+        const fixed = Date.parse(opts.now);
+        const RealDate = window.Date;
+        window.Date = class extends RealDate {
+          constructor(...a) { super(...(a.length ? a : [fixed])); }
+          static now() { return fixed; }
+        };
+      }
     },
   });
   const { window } = dom;
-  // không có mạng thật trong môi trường test — mọi fetch() rơi về dữ liệu mặc định
-  // đã nhúng sẵn trong code (đúng hành vi dự phòng đã thiết kế), không coi là lỗi.
-  window.fetch = () => Promise.reject(new Error("no network in test env"));
-  window.console.warn = () => {}; // im lặng các dòng "dùng dữ liệu mặc định" — dự phòng bình thường, không phải lỗi
-  const errors = [];
-  window.onerror = (msg, src, line) => errors.push(msg + " (line " + line + ")");
   return { window, document: window.document, errors };
 }
 
@@ -214,6 +238,7 @@ async function checkPdfExportPagination(html) {
   const { window, document: doc, errors } = bootPage(html);
   await sleep(600);
   doc.getElementById("gotoSummaryBtn").click();
+  await sleep(200); // bảng so sánh tính năng tải xong mới được xuất
 
   // Chuyển sang ngành có bảng tính năng DÀI NHẤT (Lưu trú, đặt phòng — 22 dòng) để thử tải nặng thật sự.
   const industryBtns = [...doc.querySelectorAll("#sqIndustryGrid .sq-industry-btn")];
@@ -267,6 +292,7 @@ async function checkXssEscaping(html) {
   const { window, document: doc, errors } = bootPage(html);
   await sleep(600);
   doc.getElementById("gotoSummaryBtn").click();
+  await sleep(200); // bảng so sánh tính năng tải xong mới được xuất
 
   const XSS = "<img src=x onerror=alert(1)>";
   doc.getElementById("sqCustToggle").click();
@@ -317,6 +343,138 @@ async function checkNegativeMonthsClamp(html) {
 }
 
 // -------------------------------------------------------------------------
+// BƯỚC 7 — Giá & quà phải đúng theo dữ liệu CMS (data/*.json), không bị sót từ lựa chọn trước
+// -------------------------------------------------------------------------
+const INDUSTRIES = ["retail", "fnb", "salon", "booking"]; // đúng thứ tự nút chọn ngành trên trang
+const CORE_PKGS = ["hotro", "chuyennghiep", "caocap"];
+
+function quotePage(html, opts) {
+  const page = bootPage(html, opts);
+  const { window, document: doc } = page;
+  const digits = (t) => Number(String(t).replace(/[^0-9]/g, ""));
+  return Object.assign(page, {
+    industry: (k) => doc.querySelectorAll("#industryRadioGroup .radio-chip")[INDUSTRIES.indexOf(k)].click(),
+    // chọn gói qua đúng thẻ trên trang (thứ tự thẻ = visiblePackageKeys)
+    pkg: (k) => doc.querySelectorAll("#pkgOptions .pkg-card")[window.eval("visiblePackageKeys()").indexOf(k)].click(),
+    year: (y) => [...doc.querySelectorAll("#durationPills .pill")].find((p) => p.textContent === y + " năm").click(),
+    total: () => digits(doc.getElementById("pv_total").textContent),
+    gifts: () => window.eval("JSON.stringify(getContractGiftItems().map(g => g.name))"),
+    reset: () => { doc.getElementById("resetQuoteBtn").click(); doc.getElementById("confirmModalOk").click(); },
+    dialog: () => (doc.getElementById("confirmOverlay").classList.contains("open") ? doc.getElementById("confirmModalBody").textContent : ""),
+  });
+}
+function expectSame(label, problems, total) {
+  if (problems.length === 0) ok(label + " (" + total + " trường hợp)");
+  else fail(label, problems.length + "/" + total + " sai, VD: " + problems[0]);
+}
+
+async function checkPricesAndGifts(html) {
+  section("Giá và quà đúng theo CMS, không sót từ ngành trước");
+  const pricing = readData("pricing");
+  const p = quotePage(html);
+  await sleep(600);
+
+  let bad = [], n = 0;
+  const freshGifts = {};
+  INDUSTRIES.forEach((ind) => {
+    p.industry(ind);
+    CORE_PKGS.forEach((pkg) => {
+      p.pkg(pkg);
+      pricing[ind][pkg].cacMucNam.forEach((m) => {
+        p.year(m.soNam);
+        const want = m.giaTron !== undefined ? m.giaTron : m.giaChiNhanh1;
+        n++;
+        if (p.total() !== want) bad.push([ind, pkg, m.soNam + " năm", p.total() + " thay vì " + want].join(" "));
+        freshGifts[ind + pkg + m.soNam] = p.gifts(); // vừa chọn lại năm → quà được đề xuất mới
+      });
+    });
+  });
+  expectSame("tổng tiền khớp data/pricing.json", bad, n);
+
+  bad = []; n = 0;
+  // Một vòng đi qua đủ 12 cặp "ngành này → ngành kia", khỏi phải chọn lại từ đầu cho từng cặp
+  const TOUR = [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 3, 0].map((k) => INDUSTRIES[k]);
+  CORE_PKGS.forEach((pkg) => [1, 2, 3, 5].forEach((y) => {
+    p.industry(TOUR[0]); p.pkg(pkg); p.year(y);
+    for (let k = 1; k < TOUR.length; k++) {
+      p.industry(TOUR[k]);
+      const want = freshGifts[TOUR[k] + pkg + y];
+      n++;
+      if (p.gifts() !== want) bad.push([TOUR[k - 1], "→", TOUR[k], pkg, y + " năm:", p.gifts(), "thay vì", want].join(" "));
+    }
+  }));
+  expectSame("đổi ngành thì quà đổi theo", bad, n);
+
+  bad = []; n = 0;
+  const retail1 = pricing.retail.chuyennghiep.cacMucNam.find((m) => m.soNam === 1).giaChiNhanh1;
+  INDUSTRIES.forEach((ind) => {
+    p.industry(ind); p.pkg("caocap"); p.year(3); p.reset();
+    n++;
+    if (p.total() !== retail1) bad.push("sau ngành " + ind + ": " + p.total() + " thay vì " + retail1);
+  });
+  expectSame('"Báo giá mới" về đúng giá Bán lẻ', bad, n);
+  p.errors.forEach((e) => fail("lỗi JS", e));
+}
+
+// -------------------------------------------------------------------------
+// BƯỚC 8 — Dữ liệu CMS tải chậm/lỗi: không được âm thầm xuất báo giá bằng giá cũ
+// -------------------------------------------------------------------------
+async function checkDataFailures(html) {
+  section("Dữ liệu giá tải chậm / lỗi");
+  const names = ["packages", "pricing", "hardware", "promotions"];
+  const pages = names.flatMap((name) => ["fail", "hang"].map((mode) => ({ name, mode, p: quotePage(html, { data: { [name]: mode } }) })));
+  const good = quotePage(html);
+  const all = quotePage(html, { data: Object.fromEntries(names.map((k) => [k, "fail"])) });
+  const bannerOn = (p) => p.document.getElementById("kvDataBanner") && p.document.getElementById("kvDataBanner").style.display !== "none";
+  // chờ hết lần thử lại (máy CI chậm thì có thể lâu hơn 1 giây)
+  const failPages = pages.filter((x) => x.mode === "fail").map((x) => x.p).concat(all);
+  for (let i = 0; i < 40 && !failPages.every(bannerOn); i++) await sleep(250);
+  await sleep(100);
+
+  const bad = [];
+  pages.concat({ name: "tất cả", mode: "fail", p: all }).forEach(({ name, mode, p }) => {
+    let exported = 0;
+    p.window.doExportPdf = () => exported++;
+    p.document.getElementById("exportPdfBtn").click();
+    if (exported) bad.push(name + "/" + mode + ": xuất được mà không cảnh báo");
+    if (mode === "fail" && !bannerOn(p)) bad.push(name + ": không hiện cảnh báo");
+    if (mode === "fail" && !p.dialog().includes("CHƯA TẢI ĐƯỢC")) bad.push(name + ": không hỏi xác nhận trước khi xuất");
+    if (mode === "hang" && p.dialog()) bad.push(name + ": đang tải mà vẫn cho xác nhận xuất");
+    p.errors.forEach((e) => bad.push(name + "/" + mode + ": " + e));
+  });
+  expectSame("chặn hoặc cảnh báo khi thiếu dữ liệu", bad, pages.length + 1);
+  if (all.document.getElementById("pv_tableBody").children.length) ok("mọi file lỗi thì trang vẫn hiện báo giá dự phòng");
+  else fail("mọi file lỗi thì trang trống");
+  if (!bannerOn(good)) ok("dữ liệu tải đủ thì không hiện cảnh báo");
+  else fail("hiện cảnh báo dù dữ liệu tải đủ");
+}
+
+// -------------------------------------------------------------------------
+// BƯỚC 9 — Đổi tên nhóm thiết bị trên CMS + ngày khuyến mãi theo giờ Việt Nam
+// -------------------------------------------------------------------------
+async function checkCmsEdgeCases(html) {
+  section("Nhóm thiết bị trên CMS và ngày khuyến mãi");
+  const hardware = readData("hardware");
+  const oldName = hardware.danhMuc[0].nhom;
+  hardware.danhMuc[0].nhom = "Nhóm đã đổi tên";
+  const p = bootPage(html, { data: { hardware } });
+  const promotions = Object.assign(readData("promotions"), { active: true, tuNgay: "2026-10-01", denNgay: "2026-12-31" });
+  const at = (now) => bootPage(html, { data: { promotions }, now });
+  const cases = [
+    ["2026-10-01T00:30:00+07:00", true], ["2026-09-30T23:30:00+07:00", false],
+    ["2026-12-31T23:30:00+07:00", true], ["2027-01-01T00:30:00+07:00", false],
+  ].map(([now, want]) => ({ now, want, page: at(now) }));
+  await sleep(600);
+
+  const groups = JSON.parse(p.window.eval("JSON.stringify(Object.keys(HARDWARE))"));
+  if (!groups.includes(oldName) && groups.includes("Nhóm đã đổi tên")) ok("đổi tên nhóm thiết bị thì nhóm cũ (giá cũ) biến mất");
+  else fail("nhóm thiết bị cũ còn sót", groups.join(", "));
+
+  const bad = cases.filter((c) => c.page.window.eval("isPromoActiveNow()") !== c.want).map((c) => c.now);
+  expectSame("khuyến mãi bắt đầu/kết thúc đúng nửa đêm giờ Việt Nam", bad, cases.length);
+}
+
+// -------------------------------------------------------------------------
 // MAIN
 // -------------------------------------------------------------------------
 (async () => {
@@ -326,14 +484,24 @@ async function checkNegativeMonthsClamp(html) {
   }
   const html = fs.readFileSync(INDEX_PATH, "utf8");
 
-  checkInlineScriptSyntax(html);
-  checkNoUnsupportedColorFunctions(html);
-  await checkPageLoads(html);
-  await sweepQuoteTool(html);
-  await sweepSummaryTool(html);
-  await checkPdfExportPagination(html);
-  await checkXssEscaping(html);
-  await checkNegativeMonthsClamp(html);
+  const steps = {
+    "cu-phap": () => { checkInlineScriptSyntax(html); checkNoUnsupportedColorFunctions(html); },
+    "tai-trang": () => checkPageLoads(html),
+    "bao-gia": () => sweepQuoteTool(html),
+    "bao-gia-tong": async () => { await sweepSummaryTool(html); await checkNegativeMonthsClamp(html); },
+    "xuat-pdf": async () => { await checkPdfExportPagination(html); await checkXssEscaping(html); },
+    "gia-qua": () => checkPricesAndGifts(html),
+    "tai-loi": () => checkDataFailures(html),
+    "cms": () => checkCmsEdgeCases(html),
+  };
+  // Chạy lẻ vài phần khi cần: node tests/smoke-test.js gia-qua cms
+  const only = process.argv.slice(2);
+  const unknown = only.filter((k) => !steps[k]);
+  if (unknown.length) {
+    console.error("Không có phần test: " + unknown.join(", ") + ". Các phần: " + Object.keys(steps).join(", "));
+    process.exit(1);
+  }
+  for (const k of only.length ? only : Object.keys(steps)) await steps[k]();
 
   console.log("\n============================================");
   console.log("KẾT QUẢ: " + passCount + " pass, " + failCount + " fail");

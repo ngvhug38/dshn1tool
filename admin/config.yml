@@ -94,7 +94,8 @@ collections:
       summary: "Giá dùng chung (áp cho mọi ngành)"
       fields:
 
-      - label: Mua thêm kho (giá/kho/tháng) — gói Chuyên Nghiệp
+      - label: Mua thêm kho (giá 1 kho cho CẢ kỳ hạn) — gói Chuyên Nghiệp
+        hint: "Nhập tổng tiền của cả kỳ hạn, không phải giá tháng. VD 150.000đ/tháng thì ô 1 năm nhập 1.800.000, ô 2 năm nhập 3.600.000."
         name: khoChuyenNghiep
         widget: object
         summary: "Mua thêm kho — gói Chuyên Nghiệp"
@@ -103,7 +104,8 @@ collections:
         - { label: "Kỳ hạn 2 năm", name: nam2, widget: currency, value_type: int }
         - { label: "Kỳ hạn 3 năm", name: nam3, widget: currency, value_type: int }
         - { label: "Kỳ hạn 5 năm", name: nam5, widget: currency, value_type: int }
-      - label: Mua thêm kho (giá/kho/tháng) — gói Cao Cấp
+      - label: Mua thêm kho (giá 1 kho cho CẢ kỳ hạn) — gói Cao Cấp
+        hint: "Nhập tổng tiền của cả kỳ hạn, không phải giá tháng. VD 150.000đ/tháng thì ô 1 năm nhập 1.800.000, ô 2 năm nhập 3.600.000."
         name: khoCaoCap
         widget: object
         summary: "Mua thêm kho — gói Cao Cấp"
