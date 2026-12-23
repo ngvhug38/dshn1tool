@@ -106,7 +106,6 @@ function bootPage(html, opts = {}) {
   const errors = [];
   const dom = new JSDOM(html, {
     runScripts: "dangerously",
-    resources: "usable",
     url: "http://localhost/",
     pretendToBeVisual: true,
     // jsdom không có window.matchMedia (trình duyệt thật thì có) — giả lập trước khi script của
