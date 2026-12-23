@@ -122,6 +122,7 @@ function bootPage(html, opts = {}) {
         dispatchEvent: () => false,
       });
       window.fetch = fakeFetch(opts.data || {});
+      Object.defineProperty(window.HTMLImageElement.prototype, "complete", { value: true }); // jsdom không tải ảnh
       window.console.warn = () => {}; // dòng "dùng dữ liệu dự phòng" là hành vi bình thường, không phải lỗi
       window.onerror = (msg, src, line) => errors.push(msg + " (line " + line + ")");
       if (opts.now) {
@@ -259,7 +260,7 @@ async function checkPdfExportPagination(html) {
     jsPDF: function () {
       return {
         internal: { pageSize: { getWidth: () => pageW, getHeight: () => pageH } },
-        addImage: (data, fmt, x, y, w, h) => addImageCalls.push({ y, h }),
+        addImage: (data, fmt, x, y, w, h, alias, compression) => addImageCalls.push({ y, h, compression }),
         addPage: () => addPageCalls++,
         save: () => {},
       };
@@ -271,6 +272,9 @@ async function checkPdfExportPagination(html) {
 
   if (html2canvasCalls > 10) ok("đã chụp ảnh riêng lẻ " + html2canvasCalls + " khối (mỗi dòng/khối 1 lần chụp, không gộp thành 1 ảnh dài)");
   else fail("số lần chụp ảnh bất thường", "chỉ " + html2canvasCalls + " lần — có thể đang gộp lại như cơ chế cũ");
+
+  if (addImageCalls.every((c) => c.compression === "FAST")) ok("ảnh trong PDF được nén");
+  else fail("ảnh trong PDF không nén — file sẽ nặng hàng chục MB");
 
   const overflow = addImageCalls.filter((c) => c.y + c.h > pageH + 0.5);
   if (overflow.length === 0) ok("không khối nào bị đặt tràn quá mép trang (không có khối nào bị cắt)");
@@ -474,6 +478,34 @@ async function checkCmsEdgeCases(html) {
 }
 
 // -------------------------------------------------------------------------
+// BƯỚC 10 — Nút xuất không bao giờ bị treo, bấm đúp chỉ chạy 1 lần; file mẫu hợp đồng đủ và nhẹ
+// -------------------------------------------------------------------------
+async function checkExportButtons(html) {
+  section("Nút xuất và file mẫu hợp đồng");
+  const p = bootPage(html);
+  await sleep(600);
+  const btn = p.document.getElementById("exportPdfBtn");
+  const label = btn.innerHTML;
+  const idle = () => !btn.disabled && btn.innerHTML === label && !p.document.querySelector(".preview-exporting");
+
+  await p.window.doExportPdf(); // chưa có thư viện nào
+  if (idle() && p.document.getElementById("kv-toast")) ok("thiếu thư viện: báo lỗi, nút không bị treo");
+  else fail("thiếu thư viện: nút bị treo hoặc không báo gì");
+
+  let captures = 0;
+  p.window.jspdf = {};
+  p.window.html2canvas = () => { captures++; return Promise.reject(new Error("lỗi giả lập")); };
+  p.window.console.error = () => {};
+  await Promise.all([p.window.doExportPdf(), p.window.doExportPdf(), p.window.doExportPng()]);
+  if (idle() && captures === 1) ok("bấm liên tiếp chỉ xuất 1 lần, lỗi xong nút trở lại bình thường");
+  else fail("bấm liên tiếp / lỗi khi xuất", "chụp " + captures + " lần, nút " + (idle() ? "bình thường" : "bị treo"));
+
+  const files = Object.values(JSON.parse(/TEMPLATE_URLS = (\{[^}]*\})/.exec(html)[1].replace(/(\w+):\s*'([^']*)',?/g, '"$1":"$2",').replace(/,\s*\}/, "}")));
+  const bad = files.filter((f) => !fs.existsSync(path.join(ROOT, f)) || fs.statSync(path.join(ROOT, f)).size > 1024 * 1024);
+  expectSame("file mẫu hợp đồng có đủ và dưới 1 MB", bad, files.length);
+}
+
+// -------------------------------------------------------------------------
 // MAIN
 // -------------------------------------------------------------------------
 (async () => {
@@ -492,6 +524,7 @@ async function checkCmsEdgeCases(html) {
     "gia-qua": () => checkPricesAndGifts(html),
     "tai-loi": () => checkDataFailures(html),
     "cms": () => checkCmsEdgeCases(html),
+    "nut-xuat": () => checkExportButtons(html),
   };
   // Chạy lẻ vài phần khi cần: node tests/smoke-test.js gia-qua cms
   const only = process.argv.slice(2);

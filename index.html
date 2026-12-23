@@ -4186,7 +4186,8 @@ function formatFileSize(bytes){
 // Hiện màn hình xem trước file vừa xuất (giống luồng gửi khách của bản tham khảo): xem trước ngay trong trang,
 // kèm 3 lựa chọn rõ ràng — luôn có đường lui nếu 1 cách không dùng được, thay vì "bắn thẳng" 1 hành động duy nhất.
 function showExportModal(blob, filename, mimeType){
-  const url = URL.createObjectURL(blob);
+  URL.revokeObjectURL(showExportModal._url); // giải phóng file của lần xuất trước
+  const url = showExportModal._url = URL.createObjectURL(blob);
   const overlay = document.getElementById('exportOverlay');
   const previewArea = document.getElementById('exportPreviewArea');
   const isImage = mimeType === 'image/png';
@@ -4234,106 +4235,114 @@ function showConfirm(message, onOk){
 document.getElementById('exportModalClose').addEventListener('click', closeExportModal);
 document.getElementById('exportOverlay').addEventListener('click', e=>{ if (e.target.id === 'exportOverlay') closeExportModal(); });
 
-async function deliverFile(blob, filename, mimeType, successMsg){
-  showExportModal(blob, filename, mimeType);
-}
-
 // Đợi chắc chắn trình duyệt đã tính lại bố cục xong (đặc biệt trên mobile, 1 khung hình đôi khi chưa đủ)
-function waitForStableLayout(cb){
-  requestAnimationFrame(()=>{ requestAnimationFrame(()=>{ setTimeout(cb, 30); }); });
+const waitForStableLayout = () => new Promise(done => requestAnimationFrame(()=> requestAnimationFrame(()=> setTimeout(done, 30))));
+
+// Ảnh thiết bị tải qua đường dẫn riêng — phải đợi tải xong trước khi chụp, tránh xuất ra ảnh bị thiếu hình.
+// Ảnh lỗi hoặc quá 10 giây thì bỏ qua, chỉ thiếu đúng ảnh đó chứ không treo việc xuất file.
+function waitForImagesLoaded(container){
+  const loads = Array.from(container.querySelectorAll('img')).filter(img => !img.complete && !img._waited).map(img => new Promise(done => {
+    img._waited = true; // mỗi ảnh chỉ chờ 1 lần
+    img.addEventListener('load', done, {once:true});
+    img.addEventListener('error', done, {once:true});
+  }));
+  return Promise.race([Promise.all(loads), new Promise(done => setTimeout(done, 10000))]);
 }
 
-// Ảnh thiết bị giờ tải qua đường dẫn riêng (không nhúng sẵn) để trang mở nhanh hơn — trước khi chụp xuất file,
-// cần đảm bảo toàn bộ ảnh trong khung xem trước đã tải xong, tránh xuất ra ảnh bị thiếu hình khi mạng chậm.
-function waitForImagesLoaded(container){
-  const imgs = Array.from(container.querySelectorAll('img'));
-  const pending = imgs.filter(img => !img.complete);
-  if (pending.length === 0) return Promise.resolve();
-  return Promise.all(pending.map(img => new Promise(resolve => {
-    img.addEventListener('load', resolve, {once:true});
-    img.addEventListener('error', resolve, {once:true}); // ảnh lỗi cũng không chặn xuất file, chỉ thiếu đúng ảnh đó
-  })));
+// Chụp 1 phần tử thành canvas — dùng chung cho cả 2 loại báo giá. Phải loại ảnh chưa tải xong khỏi bản chụp:
+// html2canvas chờ mọi ảnh trong trang, chỉ 1 ảnh treo là việc xuất file đứng mãi.
+async function captureElement(el, scale){
+  await waitForImagesLoaded(el);
+  return html2canvas(el, {backgroundColor:'#ffffff', scale, useCORS:true, ignoreElements: node => node.tagName === 'IMG' && !node.complete});
+}
+
+// Khung chung cho xuất PNG/PDF: kiểm tra thư viện, khóa nút (chống bấm đúp), chụp bản xem trước, luôn trả lại
+// trạng thái ban đầu dù thành công hay lỗi. makeFile(capture) trả về blob; capture() trả về canvas.
+const EXPORT_SCALE = 3;
+async function exportPreview(btnId, libs, ext, mimeType, makeFile){
+  if (libs.some(lib => !window[lib])){
+    showToast('✗ Chưa tải được thư viện xuất file. Kiểm tra mạng rồi tải lại trang.');
+    return;
+  }
+  const el = document.getElementById('preview-card');
+  const btns = ['exportBtn', 'exportPdfBtn'].map(id => document.getElementById(id));
+  const btn = document.getElementById(btnId);
+  if (btn.disabled) return;
+  const label = btn.innerHTML;
+  btns.forEach(b => { b.disabled = true; });
+  btn.innerHTML = 'Đang tạo file...';
+  el.classList.add('preview-exporting');
+  try {
+    await waitForStableLayout();
+    await waitForImagesLoaded(el);
+    const blob = await makeFile(el, () => captureElement(el, EXPORT_SCALE));
+    if (!blob) throw new Error('không tạo được ảnh, vui lòng thử lại');
+    const custName = (document.getElementById('custName').value || 'khach-hang').replace(/\s+/g,'-');
+    showExportModal(blob, `bao-gia-kiotviet-${custName}.${ext}`, mimeType);
+  } catch(err){
+    console.error('Lỗi xuất file:', err);
+    showToast('✗ Xuất file thất bại: ' + (err && err.message ? err.message : 'lỗi không xác định'));
+  } finally {
+    el.classList.remove('preview-exporting');
+    btn.innerHTML = label;
+    btns.forEach(b => { b.disabled = false; });
+  }
 }
 
 document.getElementById('exportBtn').onclick = ()=> kvGuardExport(hasSpecialPricing(), doExportPng);
+document.getElementById('exportPdfBtn').onclick = ()=> kvGuardExport(hasSpecialPricing(), doExportPdf);
+
+// PNG luôn xuất 1 ảnh duy nhất (không cắt nhiều trang): tránh lỗi chia sẻ nhiều file qua Zalo
+// và tránh rủi ro lệch dòng khi cắt ảnh. Báo giá dài nên dùng "Xuất PDF" (đã phân trang chuẩn, vẫn là 1 file).
 function doExportPng(){
-  const el = document.getElementById('preview-card');
-  el.classList.add('preview-exporting');
-  waitForStableLayout(()=>{
-    waitForImagesLoaded(el).then(()=>{
-    html2canvas(el, {backgroundColor:'#ffffff', scale:3, useCORS:true, allowTaint:true}).then(canvas=>{
-      el.classList.remove('preview-exporting');
-      const custName = (document.getElementById('custName').value || 'khach-hang').replace(/\s+/g,'-');
-      // PNG luôn xuất 1 ảnh duy nhất (không cắt nhiều trang): tránh lỗi chia sẻ nhiều file qua Zalo
-      // và tránh rủi ro lệch dòng khi cắt ảnh. Báo giá dài nên dùng "Xuất PDF" (đã phân trang chuẩn, vẫn là 1 file).
-      canvas.toBlob(blob=>{
-        if (!blob){
-          showToast('✗ Không tạo được ảnh — có thể do ảnh logo/thiết bị chưa tải xong. Vui lòng đợi trang tải đầy đủ rồi thử lại.');
-          return;
-        }
-        deliverFile(blob, `bao-gia-kiotviet-${custName}.png`, 'image/png', '✓ Đã lưu ảnh báo giá');
-      }, 'image/png');
-    }).catch(err=>{
-      el.classList.remove('preview-exporting');
-      console.error('Loi xuat PNG:', err);
-      showToast('✗ Xuất ảnh thất bại: ' + (err && err.message ? err.message : 'lỗi không xác định'));
-    });
-    });
+  return exportPreview('exportBtn', ['html2canvas'], 'png', 'image/png', async (el, capture) => {
+    const canvas = await capture();
+    return new Promise(done => canvas.toBlob(done, 'image/png'));
   });
 }
 
-document.getElementById('exportPdfBtn').onclick = ()=> kvGuardExport(hasSpecialPricing(), doExportPdf);
-function doExportPdf(){
-  const btn = document.getElementById('exportPdfBtn');
-  const originalLabel = btn.innerHTML;
-  btn.innerHTML = 'Đang tạo PDF...';
-  const el = document.getElementById('preview-card');
-  el.classList.add('preview-exporting');
-  waitForStableLayout(()=>{
-  // Thu thập các ranh giới an toàn (đỉnh/đáy của từng hàng bảng, từng khối nội dung)
-  // để khi cắt trang không bao giờ cắt ngang giữa 1 dòng/1 khối, tránh lệch cột.
-  function getSafeBreakPoints(rootEl, scale){
-    const rootTop = rootEl.getBoundingClientRect().top;
-    const points = new Set([0]);
-    const selectors = ['#pv_tableBody tr', 'thead tr', '.q-body > *', '#pv_contactBlock', '.q-notes > div'];
-    selectors.forEach(sel=>{
-      rootEl.querySelectorAll(sel).forEach(node=>{
-        const r = node.getBoundingClientRect();
-        points.add(Math.round((r.top - rootTop) * scale));
-        points.add(Math.round((r.bottom - rootTop) * scale));
-      });
+// Thu thập các ranh giới an toàn (đỉnh/đáy của từng hàng bảng, từng khối nội dung)
+// để khi cắt trang không bao giờ cắt ngang giữa 1 dòng/1 khối, tránh lệch cột.
+function getSafeBreakPoints(rootEl, scale){
+  const rootTop = rootEl.getBoundingClientRect().top;
+  const points = new Set([0]);
+  const selectors = ['#pv_tableBody tr', 'thead tr', '.q-body > *', '#pv_contactBlock', '.q-notes > div'];
+  selectors.forEach(sel=>{
+    rootEl.querySelectorAll(sel).forEach(node=>{
+      const r = node.getBoundingClientRect();
+      points.add(Math.round((r.top - rootTop) * scale));
+      points.add(Math.round((r.bottom - rootTop) * scale));
     });
-    return Array.from(points).filter(p=>p>=0).sort((a,b)=>a-b);
-  }
-  function pickBreak(points, from, idealTo){
-    let best = null;
-    for(const p of points){ if(p > from && p <= idealTo) best = p; }
-    return best === null ? idealTo : best;
-  }
+  });
+  return Array.from(points).filter(p=>p>=0).sort((a,b)=>a-b);
+}
+function pickBreak(points, from, idealTo){
+  let best = null;
+  for(const p of points){ if(p > from && p <= idealTo) best = p; }
+  return best === null ? idealTo : best;
+}
 
-  const SCALE = 3;
-  const breakPoints = getSafeBreakPoints(el, SCALE);
+function doExportPdf(){
+  return exportPreview('exportPdfBtn', ['html2canvas', 'jspdf'], 'pdf', 'application/pdf', async (el, capture) => {
+    const SCALE = EXPORT_SCALE;
+    const breakPoints = getSafeBreakPoints(el, SCALE);
 
-  // Vị trí tiêu đề bảng (thead) và điểm kết thúc bảng (table), để biết trang nào
-  // đang hiển thị phần tiếp theo của bảng (cần lặp lại tiêu đề) và trang nào không (VD: ghi chú, liên hệ).
-  const rootTop = el.getBoundingClientRect().top;
-  const theadEl = el.querySelector('thead');
-  const tableEl = el.querySelector('.q-table');
-  let headerTopPx = 0, headerBottomPx = 0, tableBottomPx = 0;
-  if (theadEl && tableEl){
-    const tr = theadEl.getBoundingClientRect();
-    const tbr = tableEl.getBoundingClientRect();
-    headerTopPx = Math.round((tr.top - rootTop) * SCALE);
-    headerBottomPx = Math.round((tr.bottom - rootTop) * SCALE);
-    tableBottomPx = Math.round((tbr.bottom - rootTop) * SCALE);
-  }
-  const headerHeightPx = Math.max(0, headerBottomPx - headerTopPx) + Math.round(SCALE*8); // +đệm an toàn ~8px CSS (tạo khoảng trắng rõ ràng giữa tiêu đề lặp lại và nội dung), tránh đè/lệch dòng
+    // Vị trí tiêu đề bảng (thead) và điểm kết thúc bảng (table), để biết trang nào
+    // đang hiển thị phần tiếp theo của bảng (cần lặp lại tiêu đề) và trang nào không (VD: ghi chú, liên hệ).
+    const rootTop = el.getBoundingClientRect().top;
+    const theadEl = el.querySelector('thead');
+    const tableEl = el.querySelector('.q-table');
+    let headerTopPx = 0, headerBottomPx = 0, tableBottomPx = 0;
+    if (theadEl && tableEl){
+      const tr = theadEl.getBoundingClientRect();
+      const tbr = tableEl.getBoundingClientRect();
+      headerTopPx = Math.round((tr.top - rootTop) * SCALE);
+      headerBottomPx = Math.round((tr.bottom - rootTop) * SCALE);
+      tableBottomPx = Math.round((tbr.bottom - rootTop) * SCALE);
+    }
+    const headerHeightPx = Math.max(0, headerBottomPx - headerTopPx) + Math.round(SCALE*8); // +đệm an toàn ~8px CSS (tạo khoảng trắng rõ ràng giữa tiêu đề lặp lại và nội dung), tránh đè/lệch dòng
+    const canvas = await capture();
 
-  waitForImagesLoaded(el).then(()=>{
-  html2canvas(el, {backgroundColor:'#ffffff', scale:SCALE, useCORS:true, allowTaint:true}).then(canvas=>{
-    el.classList.remove('preview-exporting');
-    const { jsPDF } = window.jspdf;
-    const imgData = canvas.toDataURL('image/png');
     // Trang A4 dọc (mm), căn ảnh theo chiều rộng, giữ đúng tỉ lệ
     const pageWidth = 210, pageHeight = 297;
     const margin = 8;
@@ -4341,25 +4350,26 @@ function doExportPdf(){
     const usableHeight = pageHeight - margin*2;
     const imgRatio = canvas.height / canvas.width;
     const renderHeight = usableWidth * imgRatio;
-    const pdf = new jsPDF('p','mm','a4');
+    const pdf = new window.jspdf.jsPDF('p','mm','a4');
+    const addPng = (cv, y, h) => pdf.addImage(cv.toDataURL('image/png'), 'PNG', margin, y, usableWidth, h, undefined, 'FAST'); // 'FAST' = nén không mất nét; thiếu nó PDF nặng hàng chục MB
 
     if (renderHeight <= usableHeight) {
       // Vừa 1 trang — không cần đánh số trang, không cần lặp tiêu đề
-      pdf.addImage(imgData, 'PNG', margin, margin, usableWidth, renderHeight);
+      addPng(canvas, margin, renderHeight);
     } else {
       // Nội dung dài hơn 1 trang: cắt theo đúng ranh giới hàng/khối, không cắt ngang dòng nào
       const pxPerMm = canvas.width / usableWidth;
       const pageHeightPx = usableHeight * pxPerMm * 0.985; // chừa ~1.5% biên an toàn, giảm rủi ro sai số khi đo/cắt trang
 
       // Cắt sẵn ảnh tiêu đề bảng (chỉ 1 lần, dùng lại cho mọi trang cần lặp lại)
-      let headerSliceData = null, headerHeightMm = 0;
+      let headerCanvas = null, headerHeightMm = 0;
       if (headerHeightPx > 0){
         const hCanvas = document.createElement('canvas');
         hCanvas.width = canvas.width;
         hCanvas.height = headerHeightPx;
         const hCtx = hCanvas.getContext('2d');
         hCtx.drawImage(canvas, 0, headerTopPx, canvas.width, headerHeightPx, 0, 0, canvas.width, headerHeightPx);
-        headerSliceData = hCanvas.toDataURL('image/png');
+        headerCanvas = hCanvas;
         headerHeightMm = headerHeightPx / pxPerMm;
       }
 
@@ -4369,7 +4379,7 @@ function doExportPdf(){
       let pageIdx = 0;
       while (pos < canvas.height) {
         // Trang tiếp diễn giữa bảng (không phải trang đầu) thì cần chừa chỗ lặp lại tiêu đề ở đầu trang
-        const repeatHeader = pageIdx > 0 && headerSliceData && pos >= headerBottomPx && pos < tableBottomPx;
+        const repeatHeader = pageIdx > 0 && headerCanvas && pos >= headerBottomPx && pos < tableBottomPx;
         const budget = repeatHeader ? (pageHeightPx - headerHeightPx) : pageHeightPx;
         const idealTo = Math.min(pos + budget, canvas.height);
         const cutAt = (canvas.height - pos <= budget) ? canvas.height : pickBreak(breakPoints, pos, idealTo);
@@ -4388,16 +4398,15 @@ function doExportPdf(){
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0,0,pageCanvas.width, pageCanvas.height);
         ctx.drawImage(canvas, 0, cut.from, canvas.width, sliceHeightPx, 0, 0, canvas.width, sliceHeightPx);
-        const sliceData = pageCanvas.toDataURL('image/png');
         const sliceHeightMm = sliceHeightPx / pxPerMm;
         if (idx > 0) pdf.addPage();
 
         let yPos = margin;
         if (cut.repeatHeader){
-          pdf.addImage(headerSliceData, 'PNG', margin, yPos, usableWidth, headerHeightMm);
+          addPng(headerCanvas, yPos, headerHeightMm);
           yPos += headerHeightMm;
         }
-        pdf.addImage(sliceData, 'PNG', margin, yPos, usableWidth, sliceHeightMm);
+        addPng(pageCanvas, yPos, sliceHeightMm);
 
         // Số trang ở chân trang
         pdf.setFontSize(9);
@@ -4405,19 +4414,7 @@ function doExportPdf(){
         pdf.text(`Trang ${idx+1}/${totalPages}`, pageWidth/2, pageHeight - 6, {align:'center'});
       });
     }
-
-    const custName = (document.getElementById('custName').value || 'khach-hang').replace(/\s+/g,'-');
-    const pdfBlob = pdf.output('blob');
-    deliverFile(pdfBlob, `bao-gia-kiotviet-${custName}.pdf`, 'application/pdf', '✓ Đã lưu file PDF báo giá').then(()=>{
-      btn.innerHTML = originalLabel;
-    });
-  }).catch(err=>{
-    el.classList.remove('preview-exporting');
-    btn.innerHTML = originalLabel;
-    console.error('Loi xuat PDF:', err);
-    showToast('✗ Xuất PDF thất bại: ' + (err && err.message ? err.message : 'lỗi không xác định'));
-  });
-  });
+    return pdf.output('blob');
   });
 }
 
@@ -4840,32 +4837,16 @@ const GOI_CONFIG = {
   cao_cap:       { ten: "Cao cấp",       coChiNhanhKho: true },
 };
 
-// ================= Đường dẫn file mẫu Word thật — đây là nơi giữ toàn bộ nội dung & định dạng hợp đồng =================
-// Muốn sửa câu chữ/điều khoản: sửa trực tiếp trong Word (giữ nguyên các token {{...}}), rồi tải file mới qua CMS (/admin) hoặc GitHub.
-// Đường dẫn mặc định (dùng ngay, và làm phương án dự phòng nếu không tải được manifest từ CMS):
-const DEFAULT_TEMPLATE_URLS = {
-  co_ban:        'data/templates/hopdong-coban.docx',
-  chuyen_nghiep: 'data/templates/hopdong-chuyennghiep.docx',
-  ho_tro:        'data/templates/hopdong-hotro.docx',
-  cao_cap:       'data/templates/hopdong-caocap.docx',
-  phu_luc:       'data/templates/phuluc-chuyennhuong.docx',
+// ================= File mẫu Word — nơi giữ toàn bộ nội dung & định dạng hợp đồng =================
+// Muốn sửa câu chữ/điều khoản: sửa trong Word (giữ nguyên các token {{...}}, KHÔNG bật "Embed fonts in the file"
+// vì làm file nặng thêm hàng chục MB), rồi tải lên GitHub đè đúng tên file trong thư mục data/.
+const TEMPLATE_URLS = {
+  co_ban:        'data/hopdong-coban.docx',
+  chuyen_nghiep: 'data/hopdong-chuyennghiep.docx',
+  ho_tro:        'data/hopdong-hotro.docx',
+  cao_cap:       'data/hopdong-caocap.docx',
+  phu_luc:       'data/phuluc-chuyennhuong.docx',
 };
-let TEMPLATE_URLS = { ...DEFAULT_TEMPLATE_URLS };
-
-// CMS lưu file tải lên theo đường dẫn do chính nó quản lý (không đảm bảo trùng tên cố định) —
-// nên đọc qua "manifest" này để luôn trỏ đúng tới bản mới nhất, thay vì đoán tên file.
-fetch('data/templates-manifest.json', { cache: "no-store" })
-  .then(r => r.ok ? r.json() : Promise.reject(new Error("Không tải được data/templates-manifest.json")))
-  .then(cfg => {
-    TEMPLATE_URLS = {
-      co_ban:        cfg.co_ban        || DEFAULT_TEMPLATE_URLS.co_ban,
-      chuyen_nghiep: cfg.chuyen_nghiep || DEFAULT_TEMPLATE_URLS.chuyen_nghiep,
-      ho_tro:        cfg.ho_tro        || DEFAULT_TEMPLATE_URLS.ho_tro,
-      cao_cap:       cfg.cao_cap       || DEFAULT_TEMPLATE_URLS.cao_cap,
-      phu_luc:       cfg.phu_luc       || DEFAULT_TEMPLATE_URLS.phu_luc,
-    };
-  })
-  .catch(err => { console.warn("Dùng đường dẫn file mẫu mặc định đã nhúng sẵn:", err); });
 
 // ================= Tiện ích định dạng =================
 function fmtNumber(n){ return (!n && n!==0) ? "" : Number(n).toLocaleString("vi-VN"); }
@@ -4920,17 +4901,8 @@ function formatVNDateSlash(dateStr, fallback){
 function escapeXml(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
 
 async function fillDocxTemplate(templateUrl, tokenMap){
-  // Thử đường dẫn chuẩn trước; nếu file mẫu bị tải lên nhầm thư mục (data/ thay vì data/templates/ hoặc ngược lại)
-  // thì tự tìm ở vị trí còn lại để sale vẫn xuất được hợp đồng.
-  const fileName = templateUrl.split("/").pop();
-  const candidates = [templateUrl, "data/templates/" + fileName, "data/" + fileName]
-    .filter((u, i, a) => a.indexOf(u) === i);
-  let resp = null;
-  for (const u of candidates) {
-    try { resp = await fetch(u, { cache: "no-store" }); } catch (e) { resp = null; }
-    if (resp && resp.ok) break;
-  }
-  if (!resp || !resp.ok) throw new Error("Không tải được file mẫu: " + templateUrl + " (đã tìm cả trong thư mục data/ và data/templates/)");
+  const resp = await fetch(templateUrl, { cache: "no-store" });
+  if (!resp.ok) throw new Error("Không tải được file mẫu: " + templateUrl);
   const arrayBuf = await resp.arrayBuffer();
   const zip = await JSZip.loadAsync(arrayBuf);
   const path = "word/document.xml";
@@ -6325,10 +6297,6 @@ function sqRenderAll(){
    khối đó — nên KHÔNG BAO GIỜ có chuyện 1 dòng/1 khối bị cắt đôi giữa 2 trang. Dòng tiêu đề gói
    (headerCanvas) tự vẽ lại ở đầu mỗi trang mới phát sinh trong lúc dàn danh sách dòng dữ liệu.
    ============================================================================================ */
-function sqCaptureEl(el){
-  return html2canvas(el, {scale:2, backgroundColor:"#ffffff"});
-}
-
 // Bọc 1 đoạn HTML thành phần tử rộng cố định 760px (khớp tỉ lệ quy đổi sang khổ A4) để mọi khối
 // chụp ảnh riêng lẻ luôn cùng 1 hệ quy chiếu ngang — ghép lại không bị lệch mép trái/phải.
 function sqWrapBlockEl(innerHtml, padTop, padBottom){
@@ -6384,7 +6352,7 @@ function sqPlaceSectionPages(pdf, pages, pageW, pageH){
     }
     var y = topOffset;
     pageBlocks.forEach(function(b){
-      pdf.addImage(b.canvas.toDataURL("image/png"), "PNG", 0, y, pageW, b.h);
+      pdf.addImage(b.canvas.toDataURL("image/png"), "PNG", 0, y, pageW, b.h, undefined, "FAST"); // nén không mất nét
       y += b.h;
     });
   });
@@ -6445,7 +6413,7 @@ async function sqCaptureSequential(stage, htmlList, padTop, padBottom){
   for (var i = 0; i < htmlList.length; i++){
     var el = sqWrapBlockEl(htmlList[i], padTop, padBottom);
     stage.appendChild(el);
-    canvases.push(await sqCaptureEl(el));
+    canvases.push(await captureElement(el, 2));
     stage.removeChild(el);
   }
   return canvases;
