@@ -116,3 +116,67 @@ body [class*="AppHeaderNavLink"]{margin:10px 0;padding:8px 14px;height:auto;min-
 body [class*="GridCardLink"] [class*="CardBody"]::after{display:none!important}
 body [class*="GridCardLink"] [class*="CardBody"],
 body [class*="GridCardLink"] [class*="CardBody"] *{color:var(--kv-text)}
+
+/* ---------- ĐIỆN THOẠI (mốc 759px trùng với mốc của Decap) ----------
+   Decap ép trang sửa rộng tối thiểu 800px nên nút xuất bản nằm ngoài màn hình; phần dưới gỡ giới hạn đó. */
+@media (max-width:759px){
+  /* thanh trên cùng: gom về 1 hàng */
+  body [class*="-AppHeader-css"] > div,
+  body header > div{flex-flow:row nowrap;align-items:center;justify-content:space-between;padding:0 8px;min-height:0}
+  body header nav{flex:0 0 auto;width:auto;order:-1}
+  body header nav ul{padding-left:0!important;align-items:center;justify-content:flex-start}
+  body header nav + div{flex:0 1 auto;min-width:0;width:auto}
+  body header nav li :is(a,button)[class]{margin:8px 0;padding:6px 10px;min-height:40px;display:inline-flex;flex-direction:row;align-items:center;font-size:14px;white-space:nowrap}
+  body header nav [class*="IconWrapper"]{display:none}
+  body header [class*="SettingsWrapper"]{min-width:0}
+  body [class*="AppHeaderSiteLink"]{min-width:0;padding:10px 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  /* trang danh sách: danh mục thành các nút ngang, nội dung vừa màn hình */
+  body [class*="SidebarContainer"]{width:100%;max-width:none;max-height:none;padding:10px;position:static}
+  body [class*="SidebarHeading"],
+  body [class*="SidebarHeading"] + div{display:none}
+  body [class*="SidebarContainer"] ul{display:flex;flex-wrap:wrap;gap:6px;margin:0}
+  body [class*="SidebarNavLink"]{margin:0;padding:8px 12px;border:1px solid var(--kv-line);font-size:14px}
+  body [class*="SidebarNavLink"] [class*="IconWrapper"]{display:none}
+  body [class*="CollectionMain"]{width:100%}
+  body [class*="CollectionTopContainer"]{width:auto;margin-bottom:12px;padding:14px 16px}
+  body [class*="CollectionTopDescription"]{width:auto}
+  body [class*="CardsGrid"]{grid-template-columns:minmax(0,1fr);gap:12px}
+  body [class*="CardsGrid"] > li{width:auto;margin:0}
+
+  /* trang sửa: bỏ bề rộng tối thiểu; ẩn khung xem trước, chỉ giữ biểu mẫu */
+  body [class*="EditorContainer"],
+  body [class*="ToolbarContainer"]{min-width:0;width:100%}
+  body [class*="ToolbarSectionMeta"],
+  body [class*="BackCollection"],
+  body [class*="PreviewButtonContainer"],
+  body [class*="ViewControls"]{display:none}
+  body [class*="ToolbarSectionBackLink"]{flex:1 1 auto;min-width:0;padding:0 12px;border-right:none}
+  body [class*="ToolbarSectionMain"]{flex:0 0 auto;padding:0 4px}
+  body .SplitPane > .Pane1{width:100%!important;flex:1 1 100%!important;max-width:none!important}
+  body .SplitPane > .Pane2,
+  body .SplitPane > .Resizer{display:none!important}
+
+  /* biểu mẫu: bớt lề của các khung lồng nhau để ô nhập đủ rộng */
+  body [class*="PreviewPaneContainer"]{padding:0}
+  body [class*="PreviewPaneContainer"] > [class*="ControlPaneContainer"]{padding:4px 10px 96px}
+  body [class*="ControlContainer"]:first-child{margin-top:10px}
+  body [class*="ControlContainer"] > div:has(> [class*="TopBarContainer"]){padding:0 6px 6px;border-width:1px;border-radius:10px}
+  body [class*="TopBarContainer"]{margin:0 -6px;padding:8px;flex-wrap:wrap;gap:6px}
+  body [class*="AddButton"]{white-space:nowrap;min-height:40px}
+  body [class*="ListItem"] > div:not([class*="TopBar"]):not([class*="NestedObjectLabel"]){padding:0 8px 10px;border:none}
+  body [class*="ListItem"] > [class*="TopBar"]{margin:0;height:40px}
+  body [class*="TopBarButton"]{min-width:44px;height:40px;align-items:center;justify-content:center}
+  body [class*="NestedObjectLabel"]{padding:0 12px 12px}
+  body [class*="ControlContainer"] label:has(> input[type="checkbox"]){min-height:40px}
+
+  /* chữ 16px: nhỏ hơn thì iPhone tự phóng to trang mỗi lần chạm vào ô nhập */
+  body [class*="ControlContainer"] input:not([type="checkbox"]),
+  body [class*="ControlContainer"] textarea,
+  body [class*="ControlContainer"] [class*="-control"],
+  body [class*="SearchInput"]{font-size:16px!important}
+  body [class*="ControlContainer"] input[type="text"],
+  body [class*="ControlContainer"] input[type="number"],
+  body [class*="ControlContainer"] input:not([type]),
+  body [class*="ControlContainer"] textarea{padding:9px 12px!important}
+}
