@@ -1,3 +1,3 @@
-# Ảnh sản phẩm/logo: trình duyệt giữ lại 7 ngày, không hỏi lại máy chủ mỗi lần mở trang
-/images/sp/*
-  Cache-Control: public, max-age=604800
+# Ảnh sản phẩm/logo: trình duyệt giữ lại 1 ngày, không hỏi lại máy chủ mỗi lần mở trang
+/images/*
+  Cache-Control: public, max-age=86400

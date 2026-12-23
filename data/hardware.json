@@ -7,25 +7,25 @@
           "name": "Máy bán hàng D10 Pro",
           "price": 5680000,
           "warranty": "12 tháng",
-          "image": ""
+          "image": "/images/may-ban-hang-d10-pro.png"
         },
         {
           "name": "Máy POS bán hàng model D2-Single",
           "price": 7800000,
           "warranty": "12 tháng",
-          "image": ""
+          "image": "/images/may-pos-ban-hang-model-d2-single.png"
         },
         {
           "name": "Máy POS bán hàng cầm tay model KV88",
           "price": 4990000,
           "warranty": "12 tháng",
-          "image": ""
+          "image": "/images/may-pos-ban-hang-cam-tay-model-kv88.png"
         },
         {
           "name": "Máy bán hàng D68 Dual",
           "price": 9100000,
           "warranty": "12 tháng",
-          "image": ""
+          "image": "/images/may-ban-hang-d68-dual.png"
         },
         {
           "name": "Máy bán hàng D68 Single",
@@ -42,37 +42,37 @@
           "name": "Máy in mã vạch 365B",
           "price": 1400000,
           "warranty": "12 tháng",
-          "image": ""
+          "image": "/images/may-in-ma-vach-365b.png"
         },
         {
           "name": "Máy in hóa đơn KV804",
           "price": 1400000,
           "warranty": "12 tháng",
-          "image": ""
+          "image": "/images/may-in-hoa-don-kv804.png"
         },
         {
           "name": "Máy in hóa đơn TP80NL",
           "price": 1490000,
           "warranty": "Liên hệ",
-          "image": ""
+          "image": "/images/may-in-hoa-don-tp80nl.png"
         },
         {
           "name": "Máy in hóa đơn bar-bếp KV838",
           "price": 1400000,
           "warranty": "12 tháng",
-          "image": ""
+          "image": "/images/may-in-hoa-don-bar-bep-kv838.png"
         },
         {
           "name": "Máy in hóa đơn cầm tay KV500",
           "price": 599000,
           "warranty": "12 tháng",
-          "image": ""
+          "image": "/images/may-in-hoa-don-cam-tay-kv500.png"
         },
         {
           "name": "Máy in hóa đơn để bàn KV505",
           "price": 599000,
           "warranty": "12 tháng",
-          "image": ""
+          "image": "/images/may-in-hoa-don-de-ban-kv505.png"
         }
       ]
     },
@@ -83,13 +83,13 @@
           "name": "Máy quét mã vạch XL-2302",
           "price": 1600000,
           "warranty": "12 tháng",
-          "image": ""
+          "image": "/images/may-quet-ma-vach-xl-2302.png"
         },
         {
           "name": "Máy quét mã vạch XL-6500A",
           "price": 600000,
           "warranty": "12 tháng",
-          "image": ""
+          "image": "/images/may-quet-ma-vach-xl-6500a.png"
         }
       ]
     },
@@ -100,66 +100,66 @@
           "name": "Màn hình hiển thị QR - KV99",
           "price": 490000,
           "warranty": "12 tháng",
-          "image": ""
+          "image": "/images/man-hinh-hien-thi-qr-kv99.png"
         },
         {
           "name": "Loa thông báo thanh toán QR động KV66",
           "price": 540000,
           "warranty": "12 tháng",
-          "image": ""
+          "image": "/images/loa-thong-bao-thanh-toan-qr-dong-kv66.png"
         },
         {
           "name": "Máy chấm công N308",
           "price": 1200000,
           "warranty": "12 tháng",
-          "image": ""
+          "image": "/images/may-cham-cong-n308.png"
         },
         {
           "name": "Khay đựng tiền KV405",
           "price": 920000,
           "warranty": "12 tháng",
-          "image": ""
+          "image": "/images/khay-dung-tien-kv405.png"
         },
         {
           "name": "Giấy in nhiệt (hóa đơn) K80*45",
           "price": 325000,
           "unit": "Thùng 50 cuộn",
-          "image": "",
+          "image": "/images/giay-in-nhiet-hoa-don-k80-45.png",
           "warranty": "Không bảo hành"
         },
         {
           "name": "Giấy in nhiệt (hóa đơn) K80*80",
           "price": 25000,
           "unit": "Cuộn",
-          "image": "",
+          "image": "/images/giay-in-nhiet-hoa-don-k80-80.png",
           "warranty": "Không bảo hành"
         },
         {
           "name": "Giấy in mã vạch (khổ 2 tem)",
           "price": 50000,
           "unit": "Cuộn",
-          "image": "",
+          "image": "/images/giay-in-ma-vach-kho-2-tem.png",
           "warranty": "Không bảo hành"
         },
         {
           "name": "Giấy in tem (khổ 50*30)",
           "price": 33000,
           "unit": "Cuộn",
-          "image": "",
+          "image": "/images/giay-in-tem-kho-50-30.png",
           "warranty": "Không bảo hành"
         },
         {
           "name": "Giấy in decal nhiệt 100x150mm (500 tem)",
           "price": 95000,
           "unit": "Cuộn",
-          "image": "",
+          "image": "/images/giay-in-decal-nhiet-100x150mm-500-tem.png",
           "warranty": "Không bảo hành"
         },
         {
           "name": "Giấy in decal nhiệt 100x150mm (350 tem)",
           "price": 80000,
           "unit": "Cuộn",
-          "image": "",
+          "image": "/images/giay-in-decal-nhiet-100x150mm-350-tem.png",
           "warranty": "Không bảo hành"
         }
       ]

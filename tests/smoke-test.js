@@ -507,8 +507,10 @@ async function checkExportButtons(html) {
   const bad = files.filter((f) => !fs.existsSync(path.join(ROOT, f)) || fs.statSync(path.join(ROOT, f)).size > 1024 * 1024);
   expectSame("file mẫu hợp đồng có đủ và dưới 1 MB", bad, files.length);
 
-  const images = html.match(/images\/sp\/[\w-]+\.png/g) || [];
+  const images = html.match(/images\/[\w-]+\.png/g) || [];
   expectSame("ảnh sản phẩm/logo có đủ file", images.filter((f) => !fs.existsSync(path.join(ROOT, f))), images.length);
+  const cmsImages = JSON.parse(fs.readFileSync(path.join(ROOT, "data/hardware.json"), "utf8")).danhMuc.flatMap((g) => g.items).map((i) => i.image).filter((u) => /^\//.test(u || ""));
+  expectSame("ảnh chọn trong CMS đều còn file", cmsImages.filter((f) => !fs.existsSync(path.join(ROOT, decodeURIComponent(f)))), cmsImages.length);
   if (!/data:image\/\w+;base64,/.test(html)) ok("index.html không nhúng ảnh base64");
   else fail("index.html có ảnh nhúng base64 — hãy để ảnh thành file trong images/");
 }
