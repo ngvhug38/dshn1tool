@@ -320,6 +320,9 @@ async function checkXssEscaping(html) {
   await sleep(400);
 
   const outHtml = captured ? captured.outerHTML : "";
+  const logo = /<img src="[^"]*logo[^"]*" class="q-logo-img"/;
+  if (logo.test(outHtml) && /logo/.test(doc.getElementById("sqPvLogoImg").getAttribute("src"))) ok("báo giá tổng có logo (xem trước và PDF)");
+  else fail("báo giá tổng bị mất logo");
   const stillLive = outHtml.includes("<img src=x onerror");
   const escaped = outHtml.includes("&lt;img");
   if (!stillLive && escaped) ok("nội dung gõ vào ô Tên KH/Sale đã được escape đúng khi xuất PDF");
@@ -503,6 +506,11 @@ async function checkExportButtons(html) {
   const files = Object.values(JSON.parse(/TEMPLATE_URLS = (\{[^}]*\})/.exec(html)[1].replace(/(\w+):\s*'([^']*)',?/g, '"$1":"$2",').replace(/,\s*\}/, "}")));
   const bad = files.filter((f) => !fs.existsSync(path.join(ROOT, f)) || fs.statSync(path.join(ROOT, f)).size > 1024 * 1024);
   expectSame("file mẫu hợp đồng có đủ và dưới 1 MB", bad, files.length);
+
+  const images = html.match(/images\/sp\/[\w-]+\.png/g) || [];
+  expectSame("ảnh sản phẩm/logo có đủ file", images.filter((f) => !fs.existsSync(path.join(ROOT, f))), images.length);
+  if (!/data:image\/\w+;base64,/.test(html)) ok("index.html không nhúng ảnh base64");
+  else fail("index.html có ảnh nhúng base64 — hãy để ảnh thành file trong images/");
 }
 
 // -------------------------------------------------------------------------
