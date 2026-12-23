@@ -6,15 +6,15 @@
 (function () {
   // ==== Bảng màu/spacing lấy đúng theo trang báo giá thật (--primary v.v. trong file HTML chính) ====
   var COLOR = {
-    primary: '#0047BB',
-    primaryDark: '#013D9E',
-    primary50: '#F0F5FE',
-    primary100: '#DCE8FA',
-    text: '#1F2937',
-    dim: '#6B7280',
-    border: '#E5E7EB',
-    bg: '#F9FAFB',
-    green: '#059669',
+    primary: '#0070F4',
+    primaryDark: '#0C2D5E',
+    primary50: '#F1F7FF',
+    primary100: '#D6E7FE',
+    text: '#33415C',
+    dim: '#5B6B85',
+    border: '#DDE4EF',
+    bg: '#F8FAFD',
+    green: '#0E8A24',
     red: '#DC2626',
   };
 
@@ -403,9 +403,10 @@
   // ---------------------------------------------------------------------------
   // CSS DÙNG CHUNG CHO CẢ 3 PREVIEW — bám theo màu thương hiệu của trang báo giá thật
   // ---------------------------------------------------------------------------
+  CMS.registerPreviewStyle('/fonts/fonts.css');
   CMS.registerPreviewStyle(
     [
-      '.kv-preview{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:' + COLOR.text + ';padding:20px;max-width:900px;}',
+      '.kv-preview{font-family:"Be Vietnam Pro",system-ui,sans-serif;color:' + COLOR.text + ';padding:20px;max-width:900px;}',
       '.kv-header{display:flex;align-items:center;gap:14px;margin-bottom:20px;}',
       '.kv-header h1{font-size:20px;margin:0 0 2px;}',
       '.kv-logo{height:44px;width:auto;object-fit:contain;}',
@@ -451,14 +452,14 @@
       '.kv-feattable td{padding:8px;border-bottom:1px solid ' + COLOR.border + ';vertical-align:middle;}',
       '.kv-featname{text-align:left;font-size:12.5px;}',
       '.kv-cellcenter{text-align:center;}',
-      '.kv-featured-col{background:#F5F3FF;}',
+      '.kv-featured-col{background:#F1F7FF;}',
       '.kv-pkgdesc{font-weight:400;font-size:11px;margin-top:2px;}',
       '.kv-check{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:999px;background:#D1FAE5;color:' + COLOR.green + ';font-weight:800;font-size:12px;}',
       '.kv-check-dim{background:' + COLOR.bg + ';color:#94A3B8;}',
       '.kv-dash{color:#CBD5E1;}',
       '.kv-celltxt{font-size:11.5px;}',
-      '.kv-badge-new{background:#FCE7F3;color:#DB2777;margin-left:6px;}',
-      '.kv-badge-hot{display:inline-block;background:#7C3AED;color:#fff;border-radius:999px;padding:2px 9px;font-size:10px;font-weight:800;margin-bottom:4px;}',
+      '.kv-badge-new{background:#FFF1E0;color:#BD5B00;margin-left:6px;}',
+      '.kv-badge-hot{display:inline-block;background:#0070F4;color:#fff;border-radius:999px;padding:2px 9px;font-size:10px;font-weight:800;margin-bottom:4px;}',
     ].join('\n'),
     { raw: true }
   );

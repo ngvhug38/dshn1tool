@@ -1,19 +1,20 @@
 /* cms-theme.css — Giao diện CMS (Decap) cho tool báo giá KiotViet
- * Dùng chung bảng màu với trang báo giá (xanh #0047BB, xem preview.js) để CMS và tool nhìn cùng một hệ.
+ * Dùng chung bảng màu với trang báo giá (bộ premium, xem :root trong index.html) để CMS và tool nhìn cùng một hệ.
  * Chỉ đổi màu/khoảng cách/chữ, KHÔNG đổi cách CMS hoạt động.
  * Decap gắn nhãn tên component vào class (vd "...-SidebarContainer"), nên bắt theo [class*="Tên"].
  * Nếu sau này nâng bản Decap mà một khối lệch giao diện, chỉ cần chỉnh selector tương ứng ở đây.
  */
 :root{
-  --kv-primary:#0047BB;
-  --kv-primary-dark:#013D9E;
-  --kv-primary-50:#F0F5FE;
-  --kv-primary-100:#DCE8FA;
-  --kv-text:#1F2937;
-  --kv-dim:#6B7280;
-  --kv-line:#E5E7EB;
-  --kv-field:#CFD6E4;
-  --kv-bg:#F7F8FA;
+  --kv-primary:#0070F4;
+  --kv-primary-dark:#0C2D5E;
+  --kv-primary-50:#F1F7FF;
+  --kv-primary-100:#D6E7FE;
+  --kv-text:#33415C;
+  --kv-dim:#5B6B85;
+  --kv-line:#DDE4EF;
+  --kv-field:#C7D1DF;
+  --kv-navy:#0C2D5E;
+  --kv-bg:#F8FAFD;
 }
 html body{background:var(--kv-bg);color:var(--kv-text);font-family:'Be Vietnam Pro','Inter',system-ui,sans-serif}
 body [class*="css-"]{font-family:'Be Vietnam Pro','Inter',system-ui,sans-serif}
@@ -30,7 +31,7 @@ body [class*="AppHeaderNavLink"].active path{color:var(--kv-primary);fill:var(--
 /* ---------- Danh mục bên trái ---------- */
 body [class*="SidebarContainer"]{background:#fff;border:1px solid var(--kv-line);border-radius:12px;box-shadow:none;padding-bottom:10px;width:260px}
 body [class*="SidebarHeading"]{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--kv-dim);font-weight:600;margin:18px 20px 8px}
-body [class*="SidebarNavLink"]{margin:2px 10px;padding:10px 12px;border-radius:8px;border-left:none;color:#374151;font-weight:500;min-height:44px}
+body [class*="SidebarNavLink"]{margin:2px 10px;padding:10px 12px;border-radius:8px;border-left:none;color:var(--kv-text);font-weight:500;min-height:44px}
 body [class*="SidebarNavLink"]:hover{background:var(--kv-bg);color:var(--kv-text)}
 body [class*="SidebarNavLink"].active,
 body [class*="SidebarNavLink"][aria-current="page"]{background:var(--kv-primary-50);color:var(--kv-primary);font-weight:600;border-left:none}
@@ -96,6 +97,7 @@ body [class*="ViewControlsSection"]{display:none}
 body [class*="CollectionMain"]{flex:1 1 auto;width:auto;max-width:1000px;min-width:0}
 body [class*="CollectionContainer"]{display:flex;gap:20px;align-items:flex-start}
 body [class*="CardsGrid"]{margin-left:0;margin-right:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;margin-top:16px}
+body [class*="CardsGrid"] > li{width:auto;margin:0}
 body [class*="GridCard-card"]{width:auto;min-height:0;height:auto;margin:0;padding:0;border:1px solid var(--kv-line);border-radius:12px;box-shadow:none;background:#fff;overflow:hidden}
 body [class*="GridCard-card"]:hover{border-color:var(--kv-primary);background:var(--kv-primary-50)}
 body [class*="GridCardLink"]{display:block;height:auto;padding:0;color:var(--kv-text)}
@@ -116,6 +118,13 @@ body [class*="AppHeaderNavLink"]{margin:10px 0;padding:8px 14px;height:auto;min-
 body [class*="GridCardLink"] [class*="CardBody"]::after{display:none!important}
 body [class*="GridCardLink"] [class*="CardBody"],
 body [class*="GridCardLink"] [class*="CardBody"] *{color:var(--kv-text)}
+
+/* ---------- Bộ premium: tiêu đề navy, nút xuất bản xanh KiotViet, trạng thái xanh lá ---------- */
+body [class*="CollectionTopHeading"],
+body [class*="CardHeading"],
+body [class*="NestedObjectLabel"]{color:var(--kv-navy)!important}
+body [class*="ToolbarSectionMain"] [class*="DropdownButton"]{background:var(--kv-primary);color:#fff;border-radius:10px}
+body [class*="ToolbarSectionMain"] [class*="PublishedButton"]{background:#E3F6DF;color:#0B6F1D}
 
 /* ---------- ĐIỆN THOẠI (mốc 759px trùng với mốc của Decap) ----------
    Decap ép trang sửa rộng tối thiểu 800px nên nút xuất bản nằm ngoài màn hình; phần dưới gỡ giới hạn đó. */
@@ -142,7 +151,6 @@ body [class*="GridCardLink"] [class*="CardBody"] *{color:var(--kv-text)}
   body [class*="CollectionTopContainer"]{width:auto;margin-bottom:12px;padding:14px 16px}
   body [class*="CollectionTopDescription"]{width:auto}
   body [class*="CardsGrid"]{grid-template-columns:minmax(0,1fr);gap:12px}
-  body [class*="CardsGrid"] > li{width:auto;margin:0}
 
   /* trang sửa: bỏ bề rộng tối thiểu; ẩn khung xem trước, chỉ giữ biểu mẫu */
   body [class*="EditorContainer"],
